@@ -1,1 +1,22 @@
+# OMNeT++ Build Artifacts
+/out/
+Makefile
+*_m.cc
+*_m.h
+
+# Eclipse / OMNeT++ IDE Project Configuration
 /.metadata/
+.metadata/
+.project
+.cproject
+
+# Simulation Data Logs (Crucial to ignore!)
+*.vec
+*.sca
+*.vci
+*.vcd
+*.sqlite
+
+# OS Clutter
+.DS_Store
+
