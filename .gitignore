@@ -1,22 +1,48 @@
-# OMNeT++ Build Artifacts
-/out/
+# OMNeT++ generated build and project state
+out/
+bin/
+build/
+Debug/
+Release/
 Makefile
-*_m.cc
-*_m.h
-
-# Eclipse / OMNeT++ IDE Project Configuration
-/.metadata/
+*.oppbuildspec
+.oppbuildspec
 .metadata/
 .project
 .cproject
+.settings/
 
-# Simulation Data Logs (Crucial to ignore!)
-*.vec
+# Generated OMNeT++ sources and binaries
+*_m.h
+*_m.cc
+*.o
+*.obj
+*.so
+*.dll
+*.dylib
+*.a
+*.exe
+
+# Simulation outputs, logs, event traces, and temporary run state
+results/
+simulations/results/
 *.sca
+*.vec
 *.vci
+*.elog
+*.slog
 *.vcd
 *.sqlite
+*.log
+*.out
+*.qtenv
 
-# OS Clutter
+# Analysis and local tooling artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 .DS_Store
-
+Thumbs.db

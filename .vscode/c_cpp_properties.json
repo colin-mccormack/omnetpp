@@ -1,0 +1,14 @@
+{
+    "configurations": [
+        {
+            "name": "Linux",
+            "includePath": [
+                "/home/opp_env/default_workspace/workspace/omnetpp/src",
+                "/home/opp_env/default_workspace/workspace/omnetpp-6.4.0/include"
+            ],
+            "defines": [],
+            "compilerPath": "/nix/store/sqlnjj8c3n3si3sjnadhdbcwgrk97g2w-clang-wrapper-21.1.2/bin/clang++"
+        }
+    ],
+    "version": 4
+}
