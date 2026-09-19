@@ -9,6 +9,7 @@ From win cmd:
 ```
 wsl -d opp_env --cd ~
 cd workspace/
+opp_env install inet-latest
 opp_env shell omnetpp-latest
 omnetpp
 ```

@@ -8,7 +8,6 @@ Makefile
 *.oppbuildspec
 .oppbuildspec
 .metadata/
-.project
 .cproject
 .settings/
 

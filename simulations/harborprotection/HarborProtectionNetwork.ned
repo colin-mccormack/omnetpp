@@ -1,80 +1,40 @@
 package omnetpp.simulations.harborprotection;
 
-import underwaterharbor.cable.CableLink;
-import underwaterharbor.nodes.CableNode;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
+import inet.node.ethernet.Eth100M;
+import inet.node.inet.StandardHost;
+import underwaterharbor.nodes.AcousticReadyRouter;
 
 network HarborProtectionNetwork
 {
     parameters:
-        double cableLength @unit(m) = default(1km);
-        double cablePropagationSpeed @unit(mps) = default(2e8mps);
-        double cableDatarate @unit(bps) = default(10Mbps);
-
-        int packetBytes @unit(B) = default(20B);
-        int packetCount = default(10);
-        double packetStartTime @unit(s) = default(0s);
-        double packetInterval @unit(s) = default(60s);
-
         @display("bgi=1000,300");
     submodules:
-        node1: CableNode {
+        r1: AcousticReadyRouter {
             parameters:
-                nodeId = 1;
-                sendEnabled = true;
-                destinationId = 3;
-                packetBytes = parent.packetBytes;
-                packetCount = parent.packetCount;
-                startTime = parent.packetStartTime;
-                sendInterval = parent.packetInterval;
-                @display("p=100,150;i=device/pc");
-            gates:
-                port[1];
+                numEthInterfaces = 1;
+                @display("p=200,150;i=device/router");
         }
-
-        node2: CableNode {
+        r2: AcousticReadyRouter {
             parameters:
-                nodeId = 2;
-                sendEnabled = false;
-                @display("p=500,150;i=device/router");
-            gates:
-                port[2];
+                numEthInterfaces = 2;
+                @display("p=425,150;i=device/router");
         }
-
-        node3: CableNode {
+        r3: AcousticReadyRouter {
             parameters:
-                nodeId = 3;
-                sendEnabled = true;
-                destinationId = 1;
-                packetBytes = parent.packetBytes;
-                packetCount = parent.packetCount;
-                startTime = parent.packetStartTime;
-                sendInterval = parent.packetInterval;
-                @display("p=900,150;i=device/pc");
-            gates:
-                port[1];
+                numEthInterfaces = 2;
+                @display("p=650,150;i=device/router");
+        }
+        terminalHost: StandardHost {
+            parameters:
+                numEthInterfaces = 1;
+                @display("p=875,150;i=device/server");
+        }
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=100,50");
         }
     connections:
-        node1.port$o[0] --> CableLink {
-            length = parent.cableLength;
-            propagationSpeed = parent.cablePropagationSpeed;
-            datarate = parent.cableDatarate;
-        } --> node2.port$i[0];
-
-        node2.port$o[0] --> CableLink {
-            length = parent.cableLength;
-            propagationSpeed = parent.cablePropagationSpeed;
-            datarate = parent.cableDatarate;
-        } --> node1.port$i[0];
-
-        node2.port$o[1] --> CableLink {
-            length = parent.cableLength;
-            propagationSpeed = parent.cablePropagationSpeed;
-            datarate = parent.cableDatarate;
-        } --> node3.port$i[0];
-
-        node3.port$o[0] --> CableLink {
-            length = parent.cableLength;
-            propagationSpeed = parent.cablePropagationSpeed;
-            datarate = parent.cableDatarate;
-        } --> node2.port$i[1];
+        r1.ethg[0] <--> Eth100M <--> r2.ethg[0];
+        r2.ethg[1] <--> Eth100M <--> r3.ethg[0];
+        r3.ethg[1] <--> Eth100M <--> terminalHost.ethg[0];
 }
