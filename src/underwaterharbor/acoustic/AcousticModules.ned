@@ -2,13 +2,14 @@ package underwaterharbor.acoustic;
 
 import inet.applications.contract.IApp;
 import inet.common.SimpleModule;
+import inet.mobility.static.StationaryMobility;
+import inet.physicallayer.wireless.common.medium.UnitDiskRadioMedium;
+import inet.physicallayer.wireless.generic.GenericUnitDiskRadio;
 
-simple BatteryAcousticNode
+simple BatteryAcousticApp
 {
     parameters:
         string routeMap = default("a=r1;b=a;c=r2;d=r3;e=r3;f=r3;g=r2");
-        double x @unit(m) = default(0m);
-        double y @unit(m) = default(0m);
         double senderPacketErrorRate = default(0);
         double bitrate @unit(bps) = default(5kbps);
         double slotDuration @unit(s) = default(125ms);
@@ -16,7 +17,7 @@ simple BatteryAcousticNode
         double batteryLifetime @unit(s) = default(30d);
         int statusReportLength @unit(B) = default(20B);
         double reportInterval @unit(s) = default(20s);
-        @display("i=device/sensor;t=Battery");
+        @display("i=misc/listen;is=vs;t=Battery");
         @signal[framesGenerated](type=long);
         @signal[framesForwarded](type=long);
         @signal[framesQueued](type=long);
@@ -36,22 +37,65 @@ simple BatteryAcousticNode
         output out;
 }
 
-simple AcousticMedium
+module BatteryAcousticNode
 {
     parameters:
-        double range @unit(m) = default(1km);
-        double propagationSpeed @unit(mps) = default(1500mps);
-        @display("i=block/tunnel;t=Water acoustic medium");
-        @signal[framesBroadcast](type=long);
-        @signal[receiverCopies](type=long);
-        @signal[receiverCopiesIgnored](type=long);
-        @statistic[framesBroadcast](title="water-medium broadcasts"; unit=frames; source=framesBroadcast; record=count);
-        @statistic[receiverCopies](title="in-range receiver copies"; unit=copies; source=receiverCopies; record=count);
-        @statistic[receiverCopiesIgnored](title="non-next-hop receiver copies"; unit=copies; source=receiverCopiesIgnored; record=count);
+        string routeMap = default("a=r1;b=a;c=r2;d=r3;e=r3;f=r3;g=r2");
+        double x @unit(m) = default(0m);
+        double y @unit(m) = default(0m);
+        double senderPacketErrorRate = default(0);
+        double bitrate @unit(bps) = default(5kbps);
+        double slotDuration @unit(s) = default(125ms);
+        int tdmaSlotCount = default(7);
+        double batteryLifetime @unit(s) = default(30d);
+        int statusReportLength @unit(B) = default(20B);
+        double reportInterval @unit(s) = default(20s);
+        double communicationRange @unit(m) = default(1km);
+        @display("i=misc/listen;is=vs;t=Battery");
     gates:
-        input fromBattery[7];
-        output toBattery[7];
-        output toGateway[3];
+        input radioIn @loose;
+    submodules:
+        mobility: StationaryMobility {
+            parameters:
+                initFromDisplayString = false;
+                // Physical x/y stays in mobility; BatteryAcousticApp owns Qtenv projection.
+                updateDisplayString = false;
+                initialX = parent.x;
+                initialY = parent.y;
+        }
+        app: BatteryAcousticApp {
+            parameters:
+                routeMap = parent.routeMap;
+                senderPacketErrorRate = parent.senderPacketErrorRate;
+                bitrate = parent.bitrate;
+                slotDuration = parent.slotDuration;
+                tdmaSlotCount = parent.tdmaSlotCount;
+                batteryLifetime = parent.batteryLifetime;
+                statusReportLength = parent.statusReportLength;
+                reportInterval = parent.reportInterval;
+        }
+        radio: GenericUnitDiskRadio {
+            parameters:
+                radioMediumModule = "^.^.radioMedium";
+                antenna.mobilityModule = "^.^.mobility";
+                initialRadioMode = "transceiver";
+                transmitter.bitrate = parent.bitrate;
+                // GenericUnitDiskRadio requires a non-empty PHY header.
+                transmitter.headerLength = 8b;
+                transmitter.analogModel.communicationRange = parent.communicationRange;
+                receiver.ignoreInterference = true;
+        }
+    connections:
+        app.out --> radio.upperLayerIn;
+        app.in <-- radio.upperLayerOut;
+        radioIn --> radio.radioIn;
+}
+
+module UnderwaterRadioMedium extends UnitDiskRadioMedium
+{
+    parameters:
+        communicationCache.typename = "MapCommunicationCache";
+        @display("i=block/tunnel;t=Underwater radio medium");
 }
 
 simple AcousticGatewayApp extends SimpleModule like IApp

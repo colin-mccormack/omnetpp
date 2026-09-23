@@ -231,3 +231,195 @@ completed work, and verification or remaining validation.
 - Request: Preserve pre-existing Qtenv project state after acoustic simulation verification.
 - Completed: Restored the generated last-configuration setting in the tracked Qtenv state file.
 - Verification / pending: The workspace no longer contains that generated Qtenv state change; no Qtenv human inspection was performed.
+
+## 2026-09-23T09:55:28-04:00
+- Model: unknown
+- Request: Simplify the acoustic medium by keeping closest routes explicit in omnetpp.ini and removing Dijkstra/shortest-path computation.
+- Completed: Removed route-graph optimization and validation logic plus its invalid-route configurations; retained simple configured next-hop routing, water broadcast, local TDMA, and PER behavior.
+- Verification / pending: Build and smoke simulation verification are pending after this simplification; Qtenv human inspection remains pending.
+
+## 2026-09-23T09:56:51-04:00
+- Model: unknown
+- Request: Record verification of the simplified configured-route acoustic model.
+- Completed: Rebuilt and ran the retained AcousticBatterySmoke configuration after removing route optimization.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build succeeded; run 0 with seed 12345 reached 120 s. Qtenv human inspection remains pending.
+
+## 2026-09-23T10:33:19-04:00
+- Model: unknown
+- Request: Replace the central custom acoustic channel with an INET shared underwater radio medium while preserving local TDMA, per-sender PER, configured forwarding, and readable Qtenv topology.
+- Completed: Replaced the active central medium with `UnderwaterRadioMedium` and `GenericUnitDiskRadio`; converted AcousticFrame to `inet::Packet`; removed obsolete AcousticMedium code; projected configured physical coordinates into Qtenv; documented the model and its position-edit workflow.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 build and Cmdenv smoke run are being rerun after final cleanup. Qtenv human visual inspection remains pending.
+
+## 2026-09-23T10:35:03-04:00
+- Model: unknown
+- Request: Complete and verify the INET underwater-medium conversion without changing INET or OMNeT++.
+- Completed: Removed an unused medium-range setting so the configured 1 km range is unambiguously owned by each acoustic radio; retained 1500 m/s medium propagation, local TDMA, sender PER, static INI routes, UDP gateways, and coordinate-driven Qtenv placement.
+- Verification / pending: `make -C src -j2 MODE=debug` succeeded in the local OMNeT++ 6.4.0 / INET 4.6.0 environment. AcousticBatterySmoke run 0, seed 12345, reached 120 s with gateway receive/forward counts 12/12, 12/12, and 18/18 for r1/r2/r3. `git diff --check` passed before this append; Qtenv human visual inspection remains pending.
+
+## 2026-09-23T10:40:32-04:00
+- Model: unknown
+- Request: Make oversized battery listening icons easier to view in Qtenv.
+- Completed: Replaced the battery-vector `misc/listen` image with the smaller `device/sensor` image.
+- Verification / pending: `git diff --check` passed. This NED display-only change has not been visually inspected in Qtenv.
+
+## 2026-09-23T10:42:46-04:00
+- Model: unknown
+- Request: Make the Qtenv topology read as water and spread the cabled backbone across the complete canvas.
+- Completed: Set the 1100 by 600 network background rectangle to light blue, placed r1/r2/r3 and terminalHost at 150/500/850/1050 pixels across it, and aligned the physical-coordinate display projection with the new backbone locations.
+- Verification / pending: `git diff --check` passed before this append. Build, Cmdenv, and Qtenv visual verification remain pending after this display-layout change.
+
+## 2026-09-23T10:49:03-04:00
+- Model: unknown
+- Request: Verify the water-background and expanded-backbone presentation change.
+- Completed: Rebuilt the project and reran the acoustic smoke configuration.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build succeeded; AcousticBatterySmoke run 0, seed 12345, reached 120 s. `git diff --check` passed before this append. Qtenv human visual inspection remains pending.
+
+## 2026-09-23T10:53:49-04:00
+- Model: unknown
+- Request: Use a small acoustic/listening battery image and align widely spaced cable nodes to the midpoint of their associated batteries.
+- Completed: Changed batteries to the very-small `misc/listen` image; widened the blue canvas to 1400 by 600; placed r1/r2/r3/terminalHost at 200/550/900/1300 pixels and y=250; aligned the physical-coordinate projection with r1/r2/r3 at y=0 m.
+- Verification / pending: `git diff --check` passed before this append. Build, Cmdenv, and Qtenv visual verification remain pending after this display-layout change.
+
+## 2026-09-23T10:54:22-04:00
+- Model: unknown
+- Request: Verify the small acoustic-icon and midpoint-aligned backbone presentation update.
+- Completed: Rebuilt the project and reran the acoustic smoke configuration.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build succeeded; AcousticBatterySmoke run 0, seed 12345, reached 120 s. `git diff --check` passed before this append. Qtenv human visual inspection remains pending.
+
+## 2026-09-23T11:00:54-04:00
+- Model: unknown
+- Request: Fix the NED inherited-mobility consistency error in AcousticReadyRouter.
+- Completed: Removed the duplicate router mobility submodule and configured INET NodeBase's inherited mobility instance as StationaryMobility using acousticX/acousticY.
+- Verification / pending: `git diff --check` passed before this append. NED loading and smoke verification are pending after this correction.
+
+## 2026-09-23T11:01:20-04:00
+- Model: unknown
+- Request: Verify the inherited-mobility NED correction.
+- Completed: Loaded all project and INET NED types and ran the acoustic smoke configuration.
+- Verification / pending: AcousticBatterySmoke run 0, seed 12345, constructed the network without NED consistency errors and reached 120 s under OMNeT++ 6.4.0 / INET 4.6.0. `git diff --check` passed before this append. Qtenv human visual inspection remains pending.
+
+## 2026-09-23T11:22:19-04:00
+- Model: unknown
+- Request: Correct the detached oversized blue background and arrange battery groups compactly around their associated cable routers.
+- Completed: Replaced the local 10,000,000-pixel background with a 2000 by 1200 blue canvas; moved the configurator to a small bottom-corner icon; widened the backbone; changed physical battery positions to vertical r1, r2, and r3 groups without route-hop overlap; preserved the user-selected antenna-tower battery icon.
+- Verification / pending: `git diff --check` passed before this append. Build, Cmdenv, and Qtenv visual verification are pending after this coordinate/layout update.
+
+## 2026-09-23T11:23:41-04:00
+- Model: unknown
+- Request: Preserve deterministic TDMA reception while grouping acoustic nodes visually.
+- Completed: Restored battery e's 500 m r3 hop after a smoke run showed that moving it to 400 m overlapped a neighboring acoustic reception; its display position remains a compact offset beside r3.
+- Verification / pending: The preceding run reached 120 s but showed r3 gateway receipts reduced from 18 to 13 before this correction. A final smoke rerun is pending.
+
+## 2026-09-23T11:24:15-04:00
+- Model: unknown
+- Request: Verify restored TDMA reception after the grouped-layout timing correction.
+- Completed: Reran the acoustic smoke configuration with battery e restored to its 500 m r3 hop.
+- Verification / pending: AcousticBatterySmoke run 0, seed 12345, reached 120 s; gateway receive/forward counts are again 12/12 at r1, 12/12 at r2, and 18/18 at r3. `git diff --check` passed before this append. Qtenv human visual inspection remains pending.
+
+## 2026-09-23T11:36:36-04:00
+- Model: unknown
+- Request: Document the mapping between battery vector indices and route-map IDs.
+- Completed: Added the battery[0] through battery[6] to a through g reference table to the acoustic model documentation.
+- Verification / pending: `git diff --check` passed before this append. Documentation-only change; no build or simulation rerun required.
+
+## 2026-09-23T11:50:02-04:00
+- Model: unknown
+- Request: Correct inconsistent Qtenv horizontal positions for batteries with equal physical x coordinates.
+- Completed: Removed the battery vector-layout suffix that arranged icons by index and retained only the runtime physical-coordinate projection.
+- Verification / pending: `git diff --check` passed before this append. NED loading and Qtenv visual confirmation are pending after this display-only correction.
+
+## 2026-09-23T11:51:10-04:00
+- Model: unknown
+- Request: Correct the battery coordinate display without changing array behavior or acoustic delivery.
+- Completed: Restored the required NED vector-array layout and changed the runtime Qtenv projector to remove only its display position tag before applying each physical x/y position.
+- Verification / pending: The prior suffix-removal smoke run reached 120 s but regressed gateway receipt counts; build and smoke verification are pending for this correction.
+
+## 2026-09-23T11:53:13-04:00
+- Model: unknown
+- Request: Make equal battery physical x coordinates display at the same Qtenv horizontal position.
+- Completed: Removed the index-based `r,150,7,0` display-layout suffix while preserving the current user-configured battery coordinates and icon.
+- Verification / pending: `git diff --check` passed before this append. Qtenv visual confirmation is pending. Current user coordinates place batteries 2 through 6 outside their configured gateway ranges, so a smoke run would not represent the verified acoustic baseline.
+
+## 2026-09-23T11:55:50-04:00
+- Model: unknown
+- Request: Restore range-valid battery positions while fixing r1/r2/r3 at 0 m, 3000 m, and 6000 m respectively.
+- Completed: Set r1=(0,0), r2=(3000,0), r3=(6000,0) and restored battery coordinates so each configured acoustic hop is no more than 1000 m.
+- Verification / pending: `git diff --check` passed before this append. Build and smoke verification are pending after the physical-topology restoration.
+
+## 2026-09-23T11:56:19-04:00
+- Model: unknown
+- Request: Verify the restored fixed-gateway, range-valid physical topology.
+- Completed: Ran the acoustic smoke configuration with the restored physical coordinates.
+- Verification / pending: AcousticBatterySmoke run 0, seed 12345, reached 120 s; gateway receive/forward counts are 12/12 at r1, 12/12 at r2, and 18/18 at r3. `git diff --check` passed before this append. Qtenv human visual inspection remains pending.
+
+## 2026-09-23T12:03:35-04:00
+- Model: unknown
+- Request: Correct router Qtenv positions so they use acousticX/acousticY before the network is laid out.
+- Completed: Moved router display-coordinate projection from the UDP application stage to INET local initialization while retaining application-stage socket setup.
+- Verification / pending: `git diff --check` passed before this append. Build, smoke, and Qtenv visual verification are pending after this initialization-order correction.
+
+## 2026-09-23T12:04:12-04:00
+- Model: unknown
+- Request: Verify router display-initialization timing correction.
+- Completed: Rebuilt the project and reran the acoustic smoke configuration.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build succeeded; AcousticBatterySmoke run 0, seed 12345, reached 120 s. `git diff --check` passed before this append. Qtenv human visual inspection remains pending.
+
+## 2026-09-23T12:11:09-04:00
+- Model: unknown
+- Request: Move the terminal farther right of r3 and remove confusing out-of-range dotted acoustic paths.
+- Completed: Moved terminalHost to x=1700 on the Qtenv canvas and configured the INET underwater medium to filter candidate deliveries at its communication range; documented the resulting Qtenv behavior.
+- Verification / pending: `git diff --check` passed before this append. The deterministic smoke run and Qtenv visual inspection are pending after this configuration and display update.
+
+## 2026-09-23T12:13:05-04:00
+- Model: unknown
+- Request: Verify the terminal placement and in-range acoustic-delivery filtering update.
+- Completed: Ran the fixed-seed acoustic smoke configuration.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build was current; AcousticBatterySmoke run 0, seed 12345, reached 120 s. Gateway acoustic receive/UDP forward counts were 12/12 at r1, 12/12 at r2, and 18/18 at r3; terminalHost received 42 UDP packets. `git diff --check` passed. Qtenv human visual inspection remains pending.
+
+## 2026-09-23T12:14:02-04:00
+- Model: unknown
+- Request: Extend the blue model background across the complete cable backbone.
+- Completed: Enlarged the HarborProtectionNetwork blue canvas from 2000 by 1200 pixels to 2200 by 1400 pixels, leaving margin around the terminal host at x=1700.
+- Verification / pending: Display-only NED update; `git diff --check` is pending after this append. Qtenv visual confirmation remains pending.
+
+## 2026-09-23T12:26:06-04:00
+- Model: unknown
+- Request: Align terminalHost with the cable-node row and correct its apparent canvas position.
+- Completed: Replaced the 10000 by 2000 pixel canvas with the 2200 by 1400 pixel canvas. terminalHost remains at (1700,600), on the same y=600 row as r1, r2, and r3 and to the right of r3 at (1100,600).
+- Verification / pending: Display-only NED update; `git diff --check` is pending after this append. Restart Qtenv or reload the network to read the updated display string.
+
+## 2026-09-23T12:33:08-04:00
+- Model: unknown
+- Request: Ensure terminalHost is actually displayed at (1700,600) after initialization.
+- Completed: Enabled the terminal's inherited INET StationaryMobility with display-string initialization disabled, and configured its fixed initial coordinates in omnetpp.ini as x=1700 m and y=600 m.
+- Verification / pending: Build, deterministic smoke run, and Qtenv visual confirmation are pending after this initialization change.
+
+## 2026-09-23T12:33:43-04:00
+- Model: unknown
+- Request: Verify the forced terminalHost display-position initialization.
+- Completed: Ran the fixed-seed acoustic smoke configuration with the terminal mobility settings.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build was current; AcousticBatterySmoke run 0, seed 12345, reached 120 s. Gateway receive/forward counts remained 12/12, 12/12, and 18/18; terminalHost received 42 UDP packets. `git diff --check` passed. Qtenv visual confirmation remains pending.
+
+## 2026-09-23T12:36:29-04:00
+- Model: unknown
+- Request: Correct the backbone-row alignment after the terminal at (1700,600) appeared below the routers.
+- Completed: Disabled INET router mobility display-string updates, preserving the existing Qtenv projection of router physical coordinates while retaining those coordinates for acoustic propagation; documented the separation.
+- Verification / pending: Build, deterministic smoke run, and Qtenv visual confirmation are pending after this display-only router-mobility setting.
+
+## 2026-09-23T12:37:13-04:00
+- Model: unknown
+- Request: Verify the backbone-row alignment configuration.
+- Completed: Ran the fixed-seed acoustic smoke configuration after disabling router mobility display updates.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build was current; AcousticBatterySmoke run 0, seed 12345, reached 120 s. Gateway receive/forward counts remained 12/12, 12/12, and 18/18; terminalHost received 42 UDP packets. `git diff --check` passed. Qtenv visual confirmation remains pending.
+
+## 2026-09-23T12:40:25-04:00
+- Model: unknown
+- Request: Place all acoustic nodes inside the blue canvas and retain physical spacing between battery columns and routers.
+- Completed: Disabled battery mobility display-string updates so the existing shared physical-to-Qtenv projection, rather than raw metre coordinates, owns every battery icon; documented that the physical mobility state is retained for radio propagation.
+- Verification / pending: Build, deterministic smoke run, and Qtenv visual confirmation are pending after this display-only battery-mobility setting.
+
+## 2026-09-23T12:41:12-04:00
+- Model: unknown
+- Request: Verify the unified acoustic-node Qtenv projection.
+- Completed: Ran the fixed-seed acoustic smoke configuration after disabling battery mobility display updates.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build was current; AcousticBatterySmoke run 0, seed 12345, reached 120 s. Gateway receive/forward counts remained 12/12, 12/12, and 18/18; terminalHost received 42 UDP packets. `git diff --check` passed. Qtenv visual confirmation remains pending.

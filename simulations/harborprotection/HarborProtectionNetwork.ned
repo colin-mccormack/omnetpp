@@ -5,52 +5,31 @@ import inet.node.ethernet.Eth100M;
 import inet.node.inet.StandardHost;
 import underwaterharbor.nodes.AcousticReadyRouter;
 import underwaterharbor.acoustic.BatteryAcousticNode;
-import underwaterharbor.acoustic.AcousticMedium;
+import underwaterharbor.acoustic.UnderwaterRadioMedium;
 
 network HarborProtectionNetwork
 {
     parameters:
-        @display("bgi=1100,600");
+        @display("bgb=2200,1400,#b8e1f2,#2b6f8c,1");
         bool enableAcoustic = default(false);
     submodules:
-        r1: AcousticReadyRouter {
-            parameters:
-                numEthInterfaces = 1;
-                @display("p=200,150;i=device/router");
-        }
-        r2: AcousticReadyRouter {
-            parameters:
-                numEthInterfaces = 2;
-                @display("p=425,150;i=device/router");
-        }
-        r3: AcousticReadyRouter {
-            parameters:
-                numEthInterfaces = 2;
-                @display("p=650,150;i=device/router");
-        }
+        radioMedium: UnderwaterRadioMedium if enableAcoustic { @display("p=900,1050;i=block/tunnel"); }
+        r1: AcousticReadyRouter { parameters: numEthInterfaces = 1; @display("p=400,600;i=device/router"); }
+        r2: AcousticReadyRouter { parameters: numEthInterfaces = 2; @display("p=750,600;i=device/router"); }
+        r3: AcousticReadyRouter { parameters: numEthInterfaces = 2; @display("p=1100,600;i=device/router"); }
         terminalHost: StandardHost {
             parameters:
                 numEthInterfaces = 1;
-                @display("p=875,150;i=device/server");
+                // INET mobility writes this fixed physical position to the Qtenv display.
+                mobility.typename = "StationaryMobility";
+                mobility.initFromDisplayString = false;
+                @display("p=1700,600;i=device/server");
         }
-        configurator: Ipv4NetworkConfigurator {
-            @display("p=100,50");
-        }
-        battery[7]: BatteryAcousticNode if enableAcoustic {
-            @display("p=90,390,r,150,7,0;i=device/sensor");
-        }
-        acousticMedium: AcousticMedium if enableAcoustic {
-            @display("p=550,530;i=block/tunnel");
-        }
+        configurator: Ipv4NetworkConfigurator { @display("p=1950,1150;i=block/cogwheel;is=vs;t="); }
+        // Battery positions are set from each battery's physical x/y parameters at initialization.
+        battery[7]: BatteryAcousticNode if enableAcoustic { @display("p=90,390;i=device/antennatower;is=vs"); }
     connections:
         r1.ethg[0] <--> Eth100M <--> r2.ethg[0];
         r2.ethg[1] <--> Eth100M <--> r3.ethg[0];
         r3.ethg[1] <--> Eth100M <--> terminalHost.ethg[0];
-        for i=0..6, if enableAcoustic {
-            battery[i].out --> acousticMedium.fromBattery[i];
-            battery[i].in <-- acousticMedium.toBattery[i];
-        }
-        acousticMedium.toGateway[0] --> r1.acousticIn[0] if enableAcoustic;
-        acousticMedium.toGateway[1] --> r2.acousticIn[0] if enableAcoustic;
-        acousticMedium.toGateway[2] --> r3.acousticIn[0] if enableAcoustic;
 }
