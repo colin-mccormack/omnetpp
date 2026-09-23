@@ -213,3 +213,21 @@ completed work, and verification or remaining validation.
 - Request: Replace the direct acoustic collector with 20 B status reports forwarded by r1-r2-r3 Ethernet routers to terminalHost, remove alerts, simplify the acoustic code, and make all batteries visible.
 - Completed: Rewrote acoustic battery/channel/gateway responsibilities; removed the 64 B alert stream and unused collector; added optional router-resident UDP gateways, status-report metrics, conditional acoustic topology, and a row layout for battery[0..6]; documented the confirmed behavior and smoke-run evidence.
 - Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 build succeeded; AcousticBatterySmoke run 0 with seed 12345 completed to 120 s and terminalHost received 42 UDP reports. Qtenv/WSL GUI verification and the 30-day configuration remain pending.
+
+## 2026-09-22T22:57:57-04:00
+- Model: unknown
+- Request: Retain deterministic acoustic TDMA and per-sender PER, validate efficient static routes, improve custom-code documentation/readability, and make battery-to-backbone activity visible in Qtenv.
+- Completed: Documented and refactored custom acoustic C++; added route-map validation and rejection configurations; added state labels and named frame animations; enlarged and spaced the battery GUI layout; recorded verification instructions and evidence.
+- Verification / pending: Debug build and AcousticBatterySmoke run 0 (seed 12345) completed; four invalid-route configurations rejected at initialization as intended. WSLg/Qtenv human visual inspection remains pending.
+
+## 2026-09-22T23:27:20-04:00
+- Model: unknown
+- Request: Replace the central acoustic queue with a water medium that broadcasts to all in-range nodes while retaining fixed per-battery TDMA, sender PER, and static intended-next-hop forwarding.
+- Completed: Replaced AcousticChannel with AcousticMedium; moved TDMA queues and slots to batteries; added broadcast/receiver-copy/ignored-copy metrics and gateway filtering; updated NED, configuration, and model documentation.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build and AcousticBatterySmoke run 0 (seed 12345) completed to 120 s with 42 terminal UDP receipts. Qtenv/WSLg human visual inspection and invalid-route rechecks after this refactor remain pending.
+
+## 2026-09-22T23:27:20-04:00
+- Model: unknown
+- Request: Preserve pre-existing Qtenv project state after acoustic simulation verification.
+- Completed: Restored the generated last-configuration setting in the tracked Qtenv state file.
+- Verification / pending: The workspace no longer contains that generated Qtenv state change; no Qtenv human inspection was performed.
