@@ -178,6 +178,7 @@ completed work, and verification or remaining validation.
 - Request: Resolve persistent MessageDispatcher UDP service rejection from the acoustic gateway.
 - Completed: Bypassed the router application MessageDispatcher for the dedicated gateway and connected its socket gates directly to the router UDP application gates.
 - Verification / pending: Build and acoustic simulation validation remain pending.
+
 ## 2026-09-19T18:04:04-04:00
 - Model: unknown
 - Request: Correct the acoustic gateway UDP dispatch integration after direct UDP gates conflicted with the inherited router wiring.
@@ -423,3 +424,52 @@ completed work, and verification or remaining validation.
 - Request: Verify the unified acoustic-node Qtenv projection.
 - Completed: Ran the fixed-seed acoustic smoke configuration after disabling battery mobility display updates.
 - Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build was current; AcousticBatterySmoke run 0, seed 12345, reached 120 s. Gateway receive/forward counts remained 12/12, 12/12, and 18/18; terminalHost received 42 UDP packets. `git diff --check` passed. Qtenv visual confirmation remains pending.
+
+## 2026-09-26T01:08:24-04:00
+- Model: Codex (GPT-5)
+- Request: Move router acoustic-radio PHY settings to the experiment INI and explain their effects.
+- Completed: Removed four hard-coded router radio settings from NED; added equivalent
+  `AcousticBatterySmoke` INI settings with comments for bitrate, PHY-header length,
+  communication range, and interference handling.
+- Verification / pending: Static review and `git diff --check` passed; simulation
+  execution and GUI validation remain pending.
+
+## 2026-09-26T01:10:20-04:00
+- Model: Codex (GPT-5)
+- Request: Verify the acoustic-radio PHY settings moved to the experiment INI.
+- Completed: Ran the unchanged `AcousticBatterySmoke` configuration after the
+  configuration-only refactor.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Cmdenv run 0, seed 12345,
+  reached 120 s. Gateway receive/forward counts were 12/12 at r1, 12/12 at r2,
+  and 18/18 at r3; terminalHost received 42 UDP packets. `git diff --check`
+  passed before this append. Qtenv was not exercised because GUI compatibility
+  was not in scope.
+
+## 2026-09-26T01:10:53-04:00
+- Model: Codex (GPT-5)
+- Request: Record source provenance for the acoustic-radio configuration comments.
+- Completed: Recorded the source correction for the preceding configuration change:
+  installed INET 4.6.0 `GenericTransmitter.ned` (bitrate/header duration),
+  `UnitDiskTransmitterAnalogModel.ned` (communication range), and
+  `ReceiverBase.ned`/`GenericReceiver.cc` (interference behavior), accessed
+  2026-09-26; upstream source: https://github.com/inet-framework/inet/tree/v4.6.0.
+- Verification / pending: No model behavior changed. `git diff --check` remains
+  pending after this append.
+
+## 2026-09-30T10:47:00-04:00
+- Model: GPT-6
+- Request: Apply one shared packet error rate independently at every in-range underwater receiver copy, leaving Ethernet behavior unchanged.
+- Completed: Added `UnderwaterRadioMedium.packetErrorRate`; moved PER loss checks from battery transmit to battery and gateway receive handling before destination filtering; added receiver-side drop statistics; removed sender-PER configuration; documented behavior and validation in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Built with OMNeT++ 6.4.0 / INET 4.6.0. AcousticBatterySmoke run 0, seed 12345, 120 s: PER 0 delivered 42 terminal packets; PER 1 delivered 0; PER 0.5 delivered 26 with receiver-side drops observed at relay and gateways; PER 1.01 rejected. `git diff --check` passed. Qtenv remains pending.
+
+## 2026-09-30T10:54:58-04:00
+- Model: GPT-6
+- Request: Complete API provenance and the final rebuild/smoke check for shared underwater receiver PER.
+- Completed: Aligned the module lookup with OMNeT++ 6.4 `cComponent::findModuleByPath()` semantics and recorded the official API reference in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Rebuilt using OMNeT++ 6.4.0 / INET 4.6.0 and reran AcousticBatterySmoke run 0 at PER 0; it completed at 120 s with 42 terminal packets. Official API page accessed 2026-09-30. Qtenv remains pending.
+
+## 2026-09-30T15:01:53-04:00
+- Model: GPT-6
+- Request: Complete and integrate typed acoustic node status and alert packets, sent by every live battery at 1200 s and 30 s intervals.
+- Completed: Defined 20 B status and 64 B alert FieldsChunk schemas; implemented both streams, type-specific battery/gateway/terminal counters, UDP payload preservation, and terminal type validation. Added deterministic packet and expiry configurations, corrected HarborProtection package capitalization for its current directory, and documented behavior, results, and version-matched sources in `docs/ACOUSTIC_BATTERY_NETWORK.md`. The build also changed the already-dirty tracked `src/omnetpp` binary; its pre-task dirty contents were unavailable for restoration. Restored the previously clean `src/omnetpp_dbg` build artifact.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build succeeded. `AcousticPacketTypes` run 0, seed 12345, completed at 1201 s: each battery generated 2 statuses and 41 alerts; terminal received 13 statuses and 245 alerts, with 15,940 B of typed payload. `AcousticPacketExpiry` completed at 65 s with 60 s battery lifetime and no generation after expiry. Explicit application PER drops were zero; radio-level erroneous receptions remained. Qtenv initialized but could not be visually inspected; `git diff --check` passed.

@@ -1,4 +1,4 @@
-package omnetpp.simulations.harborprotection;
+package omnetpp.simulations.HarborProtection;
 
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.Eth100M;

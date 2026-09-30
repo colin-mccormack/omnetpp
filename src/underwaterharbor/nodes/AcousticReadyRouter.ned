@@ -24,18 +24,13 @@ module AcousticReadyRouter extends Router
         mobility.initialX = acousticX;
         mobility.initialY = acousticY;
     gates:
-        input acousticRadioIn @loose;
+        input acousticRadioIn @loose; // Allow unconnected input gates
     submodules:
         acousticRadio: GenericUnitDiskRadio if numAcousticInterfaces > 0 {
             parameters:
                 radioMediumModule = "^.^.radioMedium";
                 antenna.mobilityModule = "^.^.mobility";
                 initialRadioMode = "transceiver";
-                transmitter.bitrate = 5kbps;
-                // GenericUnitDiskRadio requires a non-empty PHY header.
-                transmitter.headerLength = 8b;
-                transmitter.analogModel.communicationRange = 1km;
-                receiver.ignoreInterference = true;
         }
         acousticGateway: AcousticGatewayApp if numAcousticInterfaces > 0 {
             parameters:
