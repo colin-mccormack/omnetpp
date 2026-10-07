@@ -124,3 +124,26 @@ Verified 2026-09-30 with OMNeT++ 6.4.0 and INET 4.6.0, run 0, seed `12345`:
 - Result files: `simulations/HarborProtection/results/AcousticPacketTypes-#0.sca` and `AcousticPacketExpiry-#0.sca`.
 
 The implementation uses the installed INET 4.6.0 packet chunk and `UdpSink::processPacket()` APIs. Version references: [INET 4.6.0 Working with Packets](https://inet.omnetpp.org/docs/developers-guide/ch-packets.html), accessed 2026-09-30; [OMNeT++ 6.4 API reference](https://docs.omnetpp.org/6.4/api/), accessed 2026-09-30. The message compiler generated the typed chunks successfully with the installed OMNeT++ 6.4.0 toolchain.
+
+
+## Exponential acoustic propagation delay
+
+The acoustic radio medium uses `underwaterharbor.propagation.RandomPropagation`, which extends INET 4.6.0 `ConstantSpeedPropagation`. It adds an exponential delay with mean `*.radioMedium.propagation.meanExtraDelay = 1ms` to the distance-based propagation time. The NED parameter defaults to `0s` and rejects negative values. A zero mean skips the RNG draw. Nonzero draws use the propagation module's default local RNG (index 0) and the existing `seed-0-mt = 12345` policy.
+
+INET 4.6.0 `RadioMedium::addTransmission()` calls `computeArrival()` synchronously for each registered receiver. `RandomPropagation` caches the draw by transmission ID for the current simulation time, so every receiver of that transmission uses the same extra delay. The implementation adds that delay to both ends of the arrival interval and both propagation-time values; the interval duration is preserved. This sharing and duration property was checked against the installed INET 4.6.0 source and the implemented arrival arithmetic.
+
+`RandomPropagation` emits one `EV_INFO` line for every computed receiver arrival. Each line shows the transmission ID, distance-based start/end propagation times, sampled extra delay, total start/end propagation times, and final arrival interval. For visible Cmdenv output, use `--cmdenv-express-mode=false`; log messages go to standard output. For example, the smoke run showed tx `0` with a distance-based delay of `333.333 ms`, an added delay of `3.13064 ms`, and a total propagation delay of `336.464 ms`; other receiver lines for tx `0` showed the same added delay. This is per-receiver logging, so long runs produce many lines.
+
+Verified 2026-10-06 with OMNeT++ 6.4.0 (build `260506-2cf25223fe`) and INET 4.6.0. The debug Makefile was regenerated from `src` with `opp_makemake -f --deep -I../../inet-4.6.0/src -L../../inet-4.6.0/src -lINET_dbg`, then built with `make MODE=debug -j2`, inside `opp_env run inet-4.6.0`. Simulation commands were run from `simulations` inside the same environment:
+
+- 1 ms run: `../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarborProtection/omnetpp.ini -c AcousticBatterySmoke -r 0 --result-dir=/tmp/omnetpp-poisson-run1`; repeated with result directory `/tmp/omnetpp-poisson-repeat`.
+- Visible arrival logging: same command with result directory `/tmp/omnetpp-arrival-log` and `--cmdenv-express-mode=false`; stdout captured in `/tmp/omnetpp-arrival-log.out`.
+- Zero mean: same command with `--result-dir=/tmp/omnetpp-poisson-zero --**.radioMedium.propagation.meanExtraDelay=0s`.
+- Constant-speed baseline: same command with `--result-dir=/tmp/omnetpp-poisson-baseline --**.radioMedium.propagation.typename=ConstantSpeedPropagation`.
+- Negative mean: same command with `--result-dir=/tmp/omnetpp-poisson-negative --**.radioMedium.propagation.meanExtraDelay=-1ms`.
+- `AcousticBatterySmoke`, run 0, seed `12345`, mean `1ms`: completed at 120 s after 2230 events. Repeating the run produced identical scalar records and vector data records (run metadata excluded).
+- Zero-mean check: `AcousticBatterySmoke` with `meanExtraDelay = 0s` completed after 2140 events. Its scalar and vector data records matched a run using INET `ConstantSpeedPropagation` with the same configuration and seed.
+- Invalid input: `meanExtraDelay = -1ms` was rejected during initialization with the expected nonnegative-value error.
+- Run outputs were written under `/tmp/omnetpp-poisson-run1`, `/tmp/omnetpp-poisson-repeat`, `/tmp/omnetpp-poisson-zero`, and `/tmp/omnetpp-poisson-baseline`. Qtenv was not exercised; visual GUI inspection remains pending.
+
+Version-matched references, accessed 2026-10-06: OMNeT++ 6.4 [`cComponent::exponential(SimTime, rng)` API](https://docs.omnetpp.org/6.4/api/classomnetpp_1_1cComponent/), [random number generation manual](https://docs.omnetpp.org/6.4/manual/#sec:random-numbers), and [logging manual](https://docs.omnetpp.org/6.4/manual/#sec:logging); INET 4.6.0 [`ConstantSpeedPropagation.cc`](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/physicallayer/wireless/common/propagation/ConstantSpeedPropagation.cc) and [`RadioMedium.cc`](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/physicallayer/wireless/common/medium/RadioMedium.cc).

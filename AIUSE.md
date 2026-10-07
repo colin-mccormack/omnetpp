@@ -473,3 +473,15 @@ completed work, and verification or remaining validation.
 - Request: Complete and integrate typed acoustic node status and alert packets, sent by every live battery at 1200 s and 30 s intervals.
 - Completed: Defined 20 B status and 64 B alert FieldsChunk schemas; implemented both streams, type-specific battery/gateway/terminal counters, UDP payload preservation, and terminal type validation. Added deterministic packet and expiry configurations, corrected HarborProtection package capitalization for its current directory, and documented behavior, results, and version-matched sources in `docs/ACOUSTIC_BATTERY_NETWORK.md`. The build also changed the already-dirty tracked `src/omnetpp` binary; its pre-task dirty contents were unavailable for restoration. Restored the previously clean `src/omnetpp_dbg` build artifact.
 - Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build succeeded. `AcousticPacketTypes` run 0, seed 12345, completed at 1201 s: each battery generated 2 statuses and 41 alerts; terminal received 13 statuses and 245 alerts, with 15,940 B of typed payload. `AcousticPacketExpiry` completed at 65 s with 60 s battery lifetime and no generation after expiry. Explicit application PER drops were zero; radio-level erroneous receptions remained. Qtenv initialized but could not be visually inspected; `git diff --check` passed.
+
+## 2026-10-06T14:18:52-04:00
+- Model: GPT-6
+- Request: Implement the approved exponential acoustic propagation delay with a 1 ms mean, shared per transmission, using RNG stream 0.
+- Completed: Implemented and selected `RandomPropagation`, configured the 1 ms mean and explicit-seed comment in `simulations/HarborProtection/omnetpp.ini`, and recorded design, source provenance, commands, and results in `docs/ACOUSTIC_BATTERY_NETWORK.md`. Restored the tracked debug executable modified by the build.
+- Verification / pending: Built with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBatterySmoke` run 0, seed 12345, reached 120 s; repeated scalar/vector data matched. Zero-mean scalar/vector data matched the `ConstantSpeedPropagation` baseline. Negative mean was rejected. `git diff --check` passed; Qtenv visual inspection remains pending.
+
+## 2026-10-06T21:13:42-04:00
+- Model: GPT-6
+- Request: Add visible logging of distance-based propagation time, sampled extra delay, and final acoustic arrival timing.
+- Completed: Added per-receiver `EV_INFO` timing output to `src/underwaterharbor/propagation/RandomPropagation.cc` and documented the output and command in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Rebuilt with OMNeT++ 6.4.0 / INET 4.6.0 and ran `AcousticBatterySmoke` run 0, seed 12345, to 120 s with Cmdenv express mode disabled. Tx 0 logged a 333.333 ms distance delay, 3.13064 ms extra delay, and 336.464 ms total; receiver entries shared the extra delay. `git diff --check` passed. Qtenv visual inspection remains pending; the tracked debug executable was restored after the check.
