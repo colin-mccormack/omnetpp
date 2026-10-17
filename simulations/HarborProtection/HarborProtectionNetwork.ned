@@ -6,6 +6,8 @@ import inet.node.inet.StandardHost;
 import underwaterharbor.nodes.AcousticReadyRouter;
 import underwaterharbor.acoustic.BatteryAcousticNode;
 import underwaterharbor.acoustic.UnderwaterRadioMedium;
+import underwaterharbor.objects.TargetObject;
+import underwaterharbor.acoustic.AcousticCoverageVisualizer;
 
 network HarborProtectionNetwork
 {
@@ -14,6 +16,8 @@ network HarborProtectionNetwork
         bool enableAcoustic = default(false);
     submodules:
         radioMedium: UnderwaterRadioMedium if enableAcoustic { @display("p=900,1050;i=block/tunnel"); }
+        obstruction: TargetObject if enableAcoustic;
+        acousticCoverage: AcousticCoverageVisualizer if enableAcoustic;
         r1: AcousticReadyRouter { parameters: numEthInterfaces = 1; @display("p=400,600;i=device/router"); }
         r2: AcousticReadyRouter { parameters: numEthInterfaces = 2; @display("p=750,600;i=device/router"); }
         r3: AcousticReadyRouter { parameters: numEthInterfaces = 2; @display("p=1100,600;i=device/router"); }
@@ -26,7 +30,7 @@ network HarborProtectionNetwork
                 @display("p=1700,600;i=device/server");
         }
         configurator: Ipv4NetworkConfigurator { @display("p=1950,1150;i=block/cogwheel;is=vs;t="); }
-        // Battery positions are set from each battery's physical x/y parameters at initialization.
+        // INET StationaryMobility supplies each battery's configured x/y/z position.
         battery[7]: BatteryAcousticNode if enableAcoustic { @display("p=90,390;i=device/antennatower;is=vs"); }
     connections:
         r1.ethg[0] <--> Eth100M <--> r2.ethg[0];

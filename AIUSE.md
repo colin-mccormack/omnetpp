@@ -485,3 +485,157 @@ completed work, and verification or remaining validation.
 - Request: Add visible logging of distance-based propagation time, sampled extra delay, and final acoustic arrival timing.
 - Completed: Added per-receiver `EV_INFO` timing output to `src/underwaterharbor/propagation/RandomPropagation.cc` and documented the output and command in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
 - Verification / pending: Rebuilt with OMNeT++ 6.4.0 / INET 4.6.0 and ran `AcousticBatterySmoke` run 0, seed 12345, to 120 s with Cmdenv express mode disabled. Tx 0 logged a 333.333 ms distance delay, 3.13064 ms extra delay, and 336.464 ms total; receiver entries shared the extra delay. `git diff --check` passed. Qtenv visual inspection remains pending; the tracked debug executable was restored after the check.
+
+## 2026-10-07T11:40:42-04:00
+- Model: GPT-6
+- Request: Add sonar echo detection at every battery transmission, carry measurements in alerts, and correlate obstruction location estimates at the terminal.
+- Completed: Added configurable stationary target and per-battery sonar echo scheduling; extended alert chunks with ping IDs, corrected range, noisy bearing, and echo time; added terminal weighted least squares estimates, report deduplication, correlation metrics, exact-range/window/loss scenarios, and implementation/verification notes in `docs/ACOUSTIC_BATTERY_NETWORK.md`. Changed the acoustic bitrate to 10 kbps so two reports fit the existing 125 ms slot. Restored the tracked `src/omnetpp_dbg` after builds.
+- Verification / pending: Built serially with OMNeT++ 6.4.0 / INET 4.6.0. Run 0, seed 12345, 65 s: baseline estimates were within 100 m of (6200 m, 0 m); exact-range and 1 m-inside cases each produced four echoes at battery e, 1 m-outside produced none; the exact 1 s boundary grouped two reports from two batteries; PER 1 produced no terminal estimate. Partial-report groups also produced valid estimates. `git diff --check` passed. Qtenv visual inspection remains pending.
+
+## 2026-10-07T11:49:58-04:00
+- Model: GPT-6
+- Request: Simplify sonar reports and terminal correlation, document the target model, preserve 64 B alerts, and restore the original bitrate.
+- Completed: Restored 5 kbps; changed alert sonar data to a fixed-size summary with echo count, mean range, mean ping time, and mean node-derived coordinates; simplified terminal weighted averaging and documented target coordinates as simulator-only ground truth in `docs/ACOUSTIC_BATTERY_NETWORK.md`. Updated range, loss, and multi-node configurations and kept alerts at 64 B.
+- Verification / pending: Serial build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. Run 0 / seed 12345 / 65 s baseline detected four echoes each at d/e/f and produced two estimates within 10 m of the target. Exact-range/inside/outside and PER 1 scenarios behaved as documented. Multi-node correlation produced two estimates from two reports and two batteries within 11 m of its target. Exact 1 s boundary and Qtenv visual inspection remain pending. `git diff --check` was run; tracked debug executable still needs restoration after the run.
+
+## 2026-10-07T11:51:05-04:00
+- Model: GPT-6
+- Request: Complete the sonar simplification and record the actual contributing batteries with each sink estimate.
+- Completed: Added contributor IDs and mean reported range to the terminal estimate log; changed the multi-node scenario to include three in-range batteries; corrected the sonar verification notes to describe only the checks performed.
+- Verification / pending: Rebuilt serially with OMNeT++ 6.4.0 / INET 4.6.0. Baseline run 0, seed 12345, 65 s logged two estimates with d/f contributions, two reports each, and both locations within 10 m. Multi-node run produced two reports from two batteries for each estimate. Exact 1 s boundary and Qtenv inspection remain pending. The tracked debug executable will be restored before handoff.
+
+## 2026-10-07T11:56:11-04:00
+- Model: GPT-6
+- Request: Add code documentation and simplify the sonar implementation for readability.
+- Completed: Documented the simulator-only target ground truth, echo measurement fields, fixed-size alert summaries, battery location estimates, and terminal weighted estimate/correlation flow in the sonar and terminal source/header files and alert message definition. Simplified the estimator's weight handling and clarified duplicate report handling.
+- Verification / pending: Built serially with OMNeT++ 6.4.0 / INET 4.6.0. Baseline run 0, seed 12345 completed to 65 s and retained two estimates within 10 m of the target. `git diff --check` passed. Exact 1 s boundary and Qtenv visual inspection remain pending; restore the tracked debug executable before handoff.
+
+## 2026-10-07T12:22:49-04:00
+- Model: GPT-6
+- Request: Fix the obstruction icon and place it at its configured physical position; ensure sonar configurations test targets within and beyond range.
+- Completed: Replaced the invalid target image with INET's `misc/containership`, mapped target x/y to the canvas with the same projection used by batteries, removed the hard-coded network display position, clarified the sonar test configuration descriptions, and documented display mapping/source provenance in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Built with OMNeT++ 6.4.0 / INET 4.6.0. Cmdenv fake-GUI baseline run 0 / seed 12345 detected four echoes each at d/e/f and estimated the target within 7 m. Exact-range and 1 m-inside runs each detected four echoes at e; 1 m-outside detected none. Qtenv launched and loaded its image libraries without startup errors, but the final canvas placement was not visually inspected. `git diff --check` passed; restore the tracked debug executable before handoff.
+
+## 2026-10-07T12:31:48-04:00
+- Model: GPT-6
+- Request: Fix the `AcousticSonarApp` class-not-found error during network setup.
+- Completed: Confirmed `Define_Module(AcousticSonarApp)` and the generated source Makefile object entry exist. The runnable workspace binaries were stale; force-rebuilt the debug executable and rebuilt the release executable so both contain and register the sonar module.
+- Verification / pending: Verified the module's symbols in both binaries and ran `AcousticSonarLocalization`, run 0 / seed 12345 / 65 s, with both `src/omnetpp_dbg` and `src/omnetpp`; both completed and produced obstruction estimates without the registration error. `git diff --check` passed. Generated tracked executables are left rebuilt in the workspace so its current launch works; they should not be staged as source changes.
+
+## 2026-10-07T12:34:41-04:00
+- Model: GPT-6
+- Request: Simplify and explain the target's Qtenv position calculations.
+- Completed: Named the canvas scale/origin and derived canvas x/y in `src/underwaterharbor/objects/TargetObject.ned`; documented that this is pixel placement only and does not change sonar coordinates in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: `AcousticSonarLocalization`, run 0 / seed 12345 / 65 s with Cmdenv fake GUI, completed and produced estimates within 7 m. `git diff --check` passed. Qtenv loaded the target image libraries, but the canvas was not visually inspected.
+## 2026-10-13T12:08:48-04:00
+- Model: GPT-6
+- Request: Reduce Qtenv packet-animation pauses while preserving TDMA and packet timing.
+- Completed: Changed normal Qtenv playback speed from 1x to 10x in `simulations/.qtenvrc` and `simulations/HarborProtection/.qtenvrc`, covering the repository's simulation-root and Harbor Protection working-directory launch paths.
+- Verification / pending: Configuration-only change; Cmdenv run and Qtenv visual inspection pending.
+
+## 2026-10-13T12:10:32-04:00
+- Model: GPT-6
+- Request: Correct the prior Qtenv playback change record with its completed validation status.
+- Completed: Confirmed both working-directory `.qtenvrc` files set normal playback to 10x; the Cmdenv smoke run reached 120 s and recorded 21 terminal receipts (15 alerts, 6 status reports). Qtenv launched and loaded the model.
+- Verification / pending: `git diff --check` passed. Interactive Qtenv packet motion could not be inspected here and remains pending.
+
+## 2026-10-13T18:08:07-04:00
+- Model: GPT-6
+- Request: Replace active sonar with passive obstruction-noise detection, overlapping sensing alerts, compact acoustic reports, and 50% per-hop packet error probability.
+- Completed: Added the continuous target noise source, scalar acoustic radios and Thorp/spreading path loss, passive 1 s listening checks every 30 s, 1 km coverage circles, quantized 48 B alerts with level/bearing terminal vectors, focused INI configurations, and passive-model documentation. Replaced the active sonar files. Restored the pre-existing debug executable after validation.
+- Verification / pending: Built with OMNeT++ 6.4.0 / INET 4.6.0. Cmdenv run 0 / seed 12345 verified both overlap nodes detect three windows, zero detections outside radius and below threshold, and terminal receipt of four alerts plus two statuses at explicit PER 0.5; repeated overlap counters/event count matched. Qtenv loaded the model and images; visual inspection of coverage circles remains pending.
+
+## 2026-10-13T18:10:47-04:00
+- Model: GPT-6
+- Request: Simplify the passive acoustic implementation while preserving functionality.
+- Completed: In `src/underwaterharbor/acoustic/AcousticModules.cc`, removed an unused frame creation-time field and centralized common status/alert frame initialization. Restored the pre-existing debug executable after building.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 / INET 4.6.0 and `git diff --check` passed. Focused scenario runs were not repeated after this behavior-preserving cleanup; Qtenv visual inspection remains pending.
+
+## 2026-10-13T18:11:29-04:00
+- Model: GPT-6
+- Request: Add simple in-code documentation to the passive acoustic implementation.
+- Completed: Added concise purpose, unit, timing, calculation, and timer-ownership comments to the passive sensor, detection message, path-loss model, coverage visualizer, and terminal correlation code.
+- Verification / pending: `git diff --check` passed. Documentation-only source edits were not rebuilt; Qtenv visual inspection remains pending.
+
+## 2026-10-13T23:15:26-04:00
+- Model: GPT-6
+- Request: Express alert distances and coordinates in metres while keeping the report within 64 B.
+- Completed: Renamed alert coordinate/range fields to metre units, rounded them to the nearest integer metre in `AcousticModules.cc`, decoded them directly as metres in `TerminalCorrelationApp.cc`, set the modeled alert payload to 56 B plus the 1 B PHY header, and updated current protocol/verification notes in `docs/ACOUSTIC_BATTERY_NETWORK.md`. Restored the pre-build debug executable.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. Run 0 / seed 12345 overlap check recorded three detections and generated alerts at each of a and b. Packet-delivery check recorded four detections each at d/e/f, three r3 receiver-PER drops, and seven alerts plus two statuses received at the terminal (432 B application payload). `git diff --check` passed. Qtenv visual inspection remains pending.
+
+## 2026-10-14T11:02:42-04:00
+- Model: GPT-6
+- Request: Fix the Qtenv question-mark icon for `AcousticCoverageVisualizer`.
+- Completed: Changed its display icon to the confirmed installed INET `misc/sensor` image in `src/underwaterharbor/acoustic/AcousticModules.ned`.
+- Verification / pending: Confirmed the image exists in INET 4.6.0 and `git diff --check` passed. Qtenv visual confirmation remains pending.
+## 2026-10-14T13:23:20-04:00
+- Model: GPT-6
+- Request: Set the acoustic packet link for 1 km range and 5 kbps while keeping unrelated settings unchanged, and make the INI easier to understand.
+- Completed: In `simulations/HarborProtection/omnetpp.ini`, paired acoustic-radio transmit power (1.64 mW) and receiver sensitivity (-57.87 dBm) against the existing 500 Hz path-loss model, -61.87 dBm noise, and 4 dB SNIR threshold; added concise comments grouping and explaining these link settings. All other settings and C++ behavior were preserved.
+- Verification / pending: Derived the nominal 1 km link budget from the configured spreading/Thorp formula; simulation/build verification was not run. The existing custom 0.5 packet-error probability still independently drops half of receiver copies on average; Qtenv and physical modem calibration remain unverified.
+## 2026-10-14T13:23:51-04:00
+- Model: GPT-6
+- Request: Correct the acoustic packet link budget for the user's 1 km range target while preserving unapproved parameters.
+- Completed: Added a correction to the prior entry: the unchanged `energyDetection = -41.87dBm` threshold is stricter than the new -57.87 dBm 1 km received level, so it currently prevents the tuned link from detecting packets at 1 km. No other parameter was changed pending user authorization.
+- Verification / pending: Static link-budget review only; build and simulation were not run. Awaiting approval to change the energy-detection threshold to the 1 km reception level.
+
+## 2026-10-14T13:48:02-04:00
+- Model: GPT-6
+- Request: Add a simple, documented 3D model using INET mobility parameters wherever possible.
+- Completed: Added z coordinates through INET `StationaryMobility` in the NED/INI model for batteries, gateways, and the source; changed passive range checks to use INET 3D positions; added projected Qtenv range/ship outlines and depth labels; added vertical-range scenarios; documented slant-range and approximate x/y report limitations in `simulations/HarborProtection/HarborProtectionNetwork.ned`, `simulations/HarborProtection/omnetpp.ini`, `src/underwaterharbor/acoustic/AcousticModules.ned`, `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.h`, `src/underwaterharbor/acoustic/AcousticCoverageVisualizer.cc`, `src/underwaterharbor/nodes/AcousticReadyRouter.ned`, `src/underwaterharbor/objects/TargetObject.ned`, `src/common/packets/AcousticNodeAlert.msg`, and `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. Run 0 / seed 12345: vertical-inside recorded two detections at 95 m separation with a 96 m radius; vertical-outside recorded zero with a 94 m radius; overlap recorded three detections each at batteries a and b. Qtenv loaded the model and images for 20 s, but canvas inspection remains pending. `git diff --check` passed; the tracked debug executable was restored.
+## 2026-10-14T13:43:11-04:00
+- Model: GPT-6
+- Request: After approval, align the acoustic radios' energy-detection threshold with the 1 km target link budget.
+- Completed: In `simulations/HarborProtection/omnetpp.ini`, set battery and gateway energy-detection thresholds to -57.87 dBm and adjusted their transmit powers to 1.65 mW to keep received power slightly above the -57.87 dBm sensitivity/detection thresholds at 1 km. Clarified the approximate link-budget comment; all other settings and C++ behavior remain unchanged.
+- Verification / pending: Recomputed the configured 500 Hz spreading/Thorp loss and static link budget only. Build, simulation, packet-delivery behavior, and Qtenv remain unverified; the existing 0.5 custom packet-error probability still drops half of eligible receiver copies on average.
+
+## 2026-10-14T13:48:25-04:00
+- Model: GPT-6
+- Request: Correct the placement of the 3D model change record in `AIUSE.md`.
+- Completed: The 13:48:02 entry was accidentally inserted before the pre-existing 13:43:11 entry. This appended correction records the 3D change after all prior entries without rewriting them: added INET z positions, 3D range checks, Qtenv depth/range cues, vertical-range scenarios, and documentation in the files listed in the preceding 13:48:02 entry.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0; run 0 / seed 12345 vertical and overlap scenarios passed their expected detection counts. Qtenv startup passed; visual inspection remains pending. `git diff --check` passed.
+## 2026-10-14T13:58:46-04:00
+- Model: GPT-6
+- Request: Add elevation bearing and a z estimate to passive detection alerts, using the existing angular error and preserving the 64 B frame limit.
+- Completed: Added noisy elevation measurement, z/elevation alert fields, 3D coordinate estimate and 3D residual aggregation, terminal elevation/z metrics, and updated payload documentation. Alert is modeled as 62 B plus its 1 B header (63 B total) in `src/common/packets/AcousticNodeAlert.msg`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.h`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc`, `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/acoustic/AcousticModules.ned`, `src/underwaterharbor/terminal/TerminalCorrelationApp.h`, `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`, and `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Rebuilt successfully with OMNeT++ 6.4.0 (build `260506-2cf25223fe`) and INET 4.6.0. Run 0 / seed 12345: vertical-inside recorded 2 detections, vertical-outside 0, and overlap 3 at batteries a and b. The overlap run received 4 terminal alerts; estimate vectors were declared but recorded no samples in that run, so terminal 3D estimate output remains unverified. Qtenv was not exercised for this field-only change; `git diff --check` passed.
+- Verification / pending: Rebuilt successfully with OMNeT++ 6.4.0 (build `260506-2cf25223fe`) and INET 4.6.0. Run 0 / seed 12345: vertical-inside recorded 2 detections, vertical-outside 0, and overlap 3 at batteries a and b. The overlap run received 4 terminal alerts; estimate vectors were declared but recorded no samples in that run, so terminal 3D estimate output remains unverified. Qtenv was not exercised for this field-only change; `git diff --check` passed.
+
+## 2026-10-14T14:15:01-04:00
+- Model: GPT-6
+- Request: Fix route-delivery errors while retaining obstruction noise as a packet-radio interferer.
+- Completed: Battery relays, acoustic gateways, and the terminal now discard INET packets marked with bit errors; added separate PHY-error-drop counters in `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/acoustic/AcousticModules.ned`, and `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`. Documented behavior and verification in `docs/ACOUSTIC_BATTERY_NETWORK.md`. No radio or source values changed.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0 / seed 12345, completed at 120 s; gateways recorded 2, 2, and 11 PHY-error drops and accepted no packets. Route delivery with intact packets remains unresolved; Qtenv inspection is pending.
+
+## 2026-10-14T14:20:11-04:00
+- Model: GPT-6
+- Request: Tune only packet-radio settings so packets can succeed while the obstruction noise remains active.
+- Completed: Set packet radios to 10 kHz center frequency and bandwidth and 5 mW transmit power; matched scalar background-noise bandwidth; updated the custom acoustic path-loss calculation to use each radio's actual carrier while preserving 500 Hz passive-sensor estimates. Documented the 1 km link budget and remaining alert collisions in `simulations/HarborProtection/omnetpp.ini`, `src/underwaterharbor/propagation/AcousticPathLoss.cc`, `src/underwaterharbor/propagation/AcousticPathLoss.ned`, and `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0 / seed 12345: configured PER 0.5 delivered five statuses and one alert; PER 0 diagnostic delivered all seven status routes, while only four of twelve alerts reached r3 due to corrupted and overlapping arrivals. Qtenv pending; changing 125 ms TDMA spacing is not authorized yet.
+
+## 2026-10-14T14:23:50-04:00
+- Model: GPT-6
+- Request: After approval, increase TDMA spacing so acoustic alert packets can arrive without overlap.
+- Completed: Changed `*.battery[*].slotDuration` from 125 ms to 200 ms in `simulations/HarborProtection/omnetpp.ini`; updated current TDMA and route-verification descriptions in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Configuration runs completed with OMNeT++ 6.4.0 / INET 4.6.0, `AcousticBattery`, run 0 / seed 12345, 120 s. At configured PER 0.5, terminal received five status packets and four alerts. With PER overridden to zero, it received all seven statuses and twelve alerts; r3 reported zero PHY-error drops. No source code changed in this step, so the prior successful build remains applicable. Qtenv inspection pending.
+## 2026-10-14T13:59:57-04:00
+- Model: GPT-6
+- Request: Finish the elevation and z-estimate change with precise documentation and verification notes.
+- Completed: Documented 3D estimate verification and its pending terminal-output check in `docs/ACOUSTIC_BATTERY_NETWORK.md`; clarified that horizontal bearing is counterclockwise from +x and that its and elevation's errors are independent in `src/common/packets/AcousticNodeAlert.msg`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.h`, `src/underwaterharbor/acoustic/AcousticModules.ned`, and `src/underwaterharbor/terminal/TerminalCorrelationApp.h`.
+- Verification / pending: `git diff --check` passed. The prior build and three standard Cmdenv runs are documented above. Terminal 3D estimate vectors did not record samples in the overlap run; Qtenv was not run.
+## 2026-10-14T14:30:49-04:00
+- Model: GPT-6
+- Request: Show the 3D detection range as separate top-down overlays on all battery nodes.
+- Completed: Corrected coverage drawing order in `src/underwaterharbor/acoustic/AcousticCoverageVisualizer.cc` by rendering at INET `INITSTAGE_LAST`, after mobility initialization; documented the cause, 3D slice geometry, and verification in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Rebuilt with OMNeT++ 6.4.0 / INET 4.6.0. Cmdenv `AcousticBattery` run 0 / seed 12345 completed to 1 s. Qtenv launched and wrote output files, but the canvas was not captured for visual inspection. `git diff --check` passed.
+
+## 2026-10-14T14:24:53-04:00
+- Model: GPT-6
+- Request: Record the approved TDMA slot-spacing change and correct its audit-log placement.
+- Completed: This appended entry records the 125 ms to 200 ms battery slot change in `simulations/HarborProtection/omnetpp.ini` and the updated verification in `docs/ACOUSTIC_BATTERY_NETWORK.md`. The earlier 14:23:50 entry was inserted before a pre-existing 13:59:57 entry; this later append records the correction without rewriting or reordering either entry.
+- Verification / pending: Run 0 / seed 12345 / 120 s with OMNeT++ 6.4.0 / INET 4.6.0: configured PER 0.5 delivered five status packets and four alerts; PER-zero diagnostic delivered all seven statuses and all twelve alerts, with zero r3 PHY-error drops. `git diff --check` passed. Qtenv inspection remains pending.
+- Model: GPT-6
+- Request: Fix route-delivery errors while retaining obstruction noise as a packet-radio interferer.
+- Completed: Battery relays, acoustic gateways, and the terminal now discard INET packets marked with bit errors; added separate PHY-error-drop counters in `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/acoustic/AcousticModules.ned`, and `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`. Documented behavior and verification in `docs/ACOUSTIC_BATTERY_NETWORK.md`. No radio or source values changed.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0 / seed 12345, completed at 120 s; gateways recorded 2, 2, and 11 PHY-error drops and accepted no packets. Route delivery with intact packets remains unresolved; Qtenv inspection is pending.

@@ -1,7 +1,7 @@
 package underwaterharbor.nodes;
 
 import inet.node.inet.Router;
-import inet.physicallayer.wireless.generic.GenericUnitDiskRadio;
+import inet.physicallayer.wireless.apsk.packetlevel.ApskScalarRadio;
 import underwaterharbor.acoustic.AcousticGatewayApp;
 
 //
@@ -14,6 +14,7 @@ module AcousticReadyRouter extends Router
         int numAcousticInterfaces = default(0);
         double acousticX @unit(m) = default(0m);
         double acousticY @unit(m) = default(0m);
+        double acousticZ @unit(m) = default(0m);
         string gatewayDestination = default("");
         int gatewayDestPort = default(-1);
         // Router inherits mobility from INET NodeBase; configure that instance.
@@ -23,14 +24,16 @@ module AcousticReadyRouter extends Router
         mobility.updateDisplayString = false;
         mobility.initialX = acousticX;
         mobility.initialY = acousticY;
+        mobility.initialZ = acousticZ;
     gates:
         input acousticRadioIn @loose; // Allow unconnected input gates
     submodules:
-        acousticRadio: GenericUnitDiskRadio if numAcousticInterfaces > 0 {
+        acousticRadio: ApskScalarRadio if numAcousticInterfaces > 0 {
             parameters:
                 radioMediumModule = "^.^.radioMedium";
                 antenna.mobilityModule = "^.^.mobility";
                 initialRadioMode = "transceiver";
+                receiver.ignoreInterference = false;
         }
         acousticGateway: AcousticGatewayApp if numAcousticInterfaces > 0 {
             parameters:
