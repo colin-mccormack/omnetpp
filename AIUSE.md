@@ -608,6 +608,12 @@ completed work, and verification or remaining validation.
 - Completed: Battery relays, acoustic gateways, and the terminal now discard INET packets marked with bit errors; added separate PHY-error-drop counters in `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/acoustic/AcousticModules.ned`, and `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`. Documented behavior and verification in `docs/ACOUSTIC_BATTERY_NETWORK.md`. No radio or source values changed.
 - Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0 / seed 12345, completed at 120 s; gateways recorded 2, 2, and 11 PHY-error drops and accepted no packets. Route delivery with intact packets remains unresolved; Qtenv inspection is pending.
 
+## 2026-10-18T16:15:27-04:00
+- Model: GPT-6
+- Request: Remove exponential acoustic propagation delay and obstruction range, location, and angle estimates while preserving continuous source emission and received-level reporting.
+- Completed: Selected INET `ConstantSpeedPropagation` at 1500 m/s in `simulations/HarborProtection/omnetpp.ini`; removed `RandomPropagation.cc`, `.h`, and `.ned`; reduced `AcousticNodeAlert.msg` and alert construction to 38 B while retaining battery coordinates and acoustic received level; removed sensor/terminal estimate code, related NED signals/parameters, and `TerminalCorrelationApp.h`; updated `docs/ACOUSTIC_BATTERY_NETWORK.md`; appended this entry.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 serial debug build succeeded. `AcousticPassiveOverlap`, run 0 / seed 12345 / 65 s: a and b each recorded three checks and detections; terminal received two alerts and recorded two 134.4 dB samples. `AcousticBattery`, run 0 / seed 12345 / 120 s: terminal received six alerts and four statuses, recorded six received-level samples, and counted 308 B application payload; PHY-error drops were zero. `git diff --check` passed, and `src/omnetpp_dbg` was restored. Qtenv was not exercised because GUI behavior was outside this change's scope.
+
 ## 2026-10-14T14:20:11-04:00
 - Model: GPT-6
 - Request: Tune only packet-radio settings so packets can succeed while the obstruction noise remains active.
@@ -639,3 +645,10 @@ completed work, and verification or remaining validation.
 - Request: Fix route-delivery errors while retaining obstruction noise as a packet-radio interferer.
 - Completed: Battery relays, acoustic gateways, and the terminal now discard INET packets marked with bit errors; added separate PHY-error-drop counters in `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/acoustic/AcousticModules.ned`, and `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`. Documented behavior and verification in `docs/ACOUSTIC_BATTERY_NETWORK.md`. No radio or source values changed.
 - Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0 / seed 12345, completed at 120 s; gateways recorded 2, 2, and 11 PHY-error drops and accepted no packets. Route delivery with intact packets remains unresolved; Qtenv inspection is pending.
+
+
+## 2026-10-18T16:15:48-04:00
+- Model: GPT-6
+- Request: Correct the placement of the acoustic alert and propagation simplification AI change record.
+- Completed: Appended this correction at the end of `AIUSE.md`. The 16:15:27 entry records removal of `RandomPropagation`, alert range/location/angle estimates, and terminal correlation; it was inserted before older entries and is left unchanged to comply with append-only history.
+- Verification / pending: Reaffirming the recorded OMNeT++ 6.4.0 / INET 4.6.0 serial build and Cmdenv run 0 / seed 12345 checks: `AcousticPassiveOverlap` completed at 65 s and `AcousticBattery` at 120 s; received-level samples and reduced payload lengths were confirmed. `git diff --check` passed; Qtenv was outside scope.

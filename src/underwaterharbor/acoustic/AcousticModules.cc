@@ -181,14 +181,6 @@ class BatteryAcousticApp : public cSimpleModule {
 
         const double nodeX = getParentModule()->par("x").doubleValue();
         const double nodeY = getParentModule()->par("y").doubleValue();
-        auto *mobility = check_and_cast<inet::IMobility *>(getParentModule()->getSubmodule("mobility"));
-        const double nodeZ = mobility->getCurrentPosition().z;
-        const double bearingDegrees = std::fmod(detection->estimatedBearingDegrees + 360.0, 360.0);
-        const double elevationRadians = detection->estimatedElevationDegrees * M_PI / 180.0;
-        const double horizontalRange = detection->estimatedRangeMeters * std::cos(elevationRadians);
-        const double estimatedX = nodeX + horizontalRange * std::cos(detection->estimatedBearingDegrees * M_PI / 180.0);
-        const double estimatedY = nodeY + horizontalRange * std::sin(detection->estimatedBearingDegrees * M_PI / 180.0);
-        const double estimatedZ = nodeZ + detection->estimatedRangeMeters * std::sin(elevationRadians);
 
         auto payload = inet::makeShared<AcousticNodeAlert>();
         payload->setNodeId(id[0]);
@@ -197,16 +189,10 @@ class BatteryAcousticApp : public cSimpleModule {
         payload->setYMeters((int)std::lround(nodeY));
         payload->setBatteryTtlSec((int)std::floor(std::max(0.0, (par("batteryLifetime") - simTime()).dbl())));
         payload->setDetectionCount(1);
-        payload->setEstimatedRangeMeters((int)std::lround(detection->estimatedRangeMeters));
-        payload->setObstructionXMeters((int)std::lround(estimatedX));
-        payload->setObstructionYMeters((int)std::lround(estimatedY));
-        payload->setObstructionZMeters((int)std::lround(estimatedZ));
         payload->setMeanDetectionTimeMs((long)std::llround(detection->detectionTime.dbl() * 1000));
         payload->setReceivedLevelDeciDb((int)std::lround(detection->receivedLevelDb * 10));
-        payload->setEstimatedBearingCentiDeg((int)std::lround(bearingDegrees * 100) % 36000);
-        payload->setEstimatedElevationCentiDeg((int)std::lround(detection->estimatedElevationDegrees * 100));
-        // 56 existing bytes + 4-byte z + 2-byte elevation, plus 1-byte header = 63 B.
-        payload->setChunkLength(inet::b(62 * 8));
+        // Six removed integer estimate fields reduce the modeled payload from 62 B to 38 B.
+        payload->setChunkLength(inet::b(38 * 8));
         payload->addTag<inet::CreationTimeTag>()->setCreationTime(simTime());
         frame->insertAtBack(payload);
 

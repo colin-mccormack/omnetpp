@@ -67,8 +67,6 @@ module BatteryAcousticNode
         double ambientNoiseLevelDb @unit(dB) = default(90dB);
         double detectionMarginDb @unit(dB) = default(20dB);
         double minimumReceivedLevelDb @unit(dB) = default(110dB);
-        // Independent uniform error applied to horizontal bearing and elevation.
-        double passiveBearingError @unit(deg) = default(2deg);
         @display("i=misc/listen;is=vs;t=Battery");
     gates:
         input radioIn @loose;
@@ -155,31 +153,14 @@ simple AcousticTerminalSink extends UdpSink
 {
     parameters:
         @class(AcousticTerminalSink);
-        double correlationWindow @unit(s) = default(1s);
         @signal[statusPacketsReceived](type=long);
         @signal[alertPacketsReceived](type=long);
         @signal[packetsPhyErrorDropped](type=long);
         @statistic[statusPacketsReceived](title="status packets received by terminal"; unit=packets; source=statusPacketsReceived; record=count);
         @statistic[alertPacketsReceived](title="alert packets received by terminal"; unit=packets; source=alertPacketsReceived; record=count);
         @statistic[packetsPhyErrorDropped](title="PHY-error-marked UDP packets dropped by terminal"; unit=packets; source=packetsPhyErrorDropped; record=count);
-        @signal[obstructionEstimateX](type=double);
-        @signal[obstructionEstimateY](type=double);
-        @signal[obstructionEstimateZ](type=double);
-        @signal[obstructionReportCount](type=long);
-        @signal[obstructionContributorCount](type=long);
-        @signal[obstructionFitResidual](type=double);
-        @statistic[obstructionEstimateX](title="estimated obstruction x coordinate"; unit=m; source=obstructionEstimateX; record=vector);
-        @statistic[obstructionEstimateY](title="estimated obstruction y coordinate"; unit=m; source=obstructionEstimateY; record=vector);
-        @statistic[obstructionEstimateZ](title="estimated obstruction z coordinate"; unit=m; source=obstructionEstimateZ; record=vector);
-        @statistic[obstructionReportCount](title="reports used for obstruction estimate"; unit=reports; source=obstructionReportCount; record=vector);
-        @statistic[obstructionContributorCount](title="battery contributors per obstruction estimate"; unit=batteries; source=obstructionContributorCount; record=vector);
-        @statistic[obstructionFitResidual](title="obstruction fit residual"; unit=m; source=obstructionFitResidual; record=vector);
         @signal[reportReceivedLevelDb](type=double);
-        @signal[reportEstimatedBearingDeg](type=double);
-        @signal[reportEstimatedElevationDeg](type=double);
         @statistic[reportReceivedLevelDb](title="received level in passive detection report"; unit=dB; source=reportReceivedLevelDb; record=vector);
-        @statistic[reportEstimatedBearingDeg](title="estimated bearing in passive detection report"; unit=deg; source=reportEstimatedBearingDeg; record=vector);
-        @statistic[reportEstimatedElevationDeg](title="estimated elevation in passive detection report"; unit=deg; source=reportEstimatedElevationDeg; record=vector);
 }
 
 simple AcousticPassiveSensorApp

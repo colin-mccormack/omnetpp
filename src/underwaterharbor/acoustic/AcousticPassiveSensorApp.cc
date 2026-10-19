@@ -19,7 +19,6 @@ class AcousticPassiveSensorApp : public cSimpleModule
     double ambientNoiseDb = 0;
     double detectionMarginDb = 0;
     double minimumReceivedLevelDb = 0;
-    double bearingErrorRadians = 0;
     double effectiveFrequencyHz = 0;
     double spreadingFactor = 2;
     simtime_t batteryLifetime;
@@ -43,7 +42,6 @@ class AcousticPassiveSensorApp : public cSimpleModule
         ambientNoiseDb = battery->par("ambientNoiseLevelDb").doubleValue();
         detectionMarginDb = battery->par("detectionMarginDb").doubleValue();
         minimumReceivedLevelDb = battery->par("minimumReceivedLevelDb").doubleValue();
-        bearingErrorRadians = battery->par("passiveBearingError").doubleValue() * M_PI / 180.0;
         effectiveFrequencyHz = pathLoss->par("effectiveFrequency").doubleValue();
         spreadingFactor = pathLoss->par("spreadingFactor").doubleValue();
         batteryLifetime = battery->par("batteryLifetime");
@@ -52,7 +50,7 @@ class AcousticPassiveSensorApp : public cSimpleModule
         const double checkInterval = par("checkInterval").doubleValue();
         if (!std::isfinite(sourceLevelDb) || !std::isfinite(sensingRadiusMeters) || sensingRadiusMeters <= 0 ||
                 !std::isfinite(ambientNoiseDb) || !std::isfinite(detectionMarginDb) ||
-                !std::isfinite(minimumReceivedLevelDb) || !std::isfinite(bearingErrorRadians) ||
+                !std::isfinite(minimumReceivedLevelDb) ||
                 windowDuration <= 0 || checkInterval < windowDuration || batteryLifetime <= SIMTIME_ZERO)
             throw cRuntimeError("invalid passive acoustic sensor parameters");
 
@@ -77,10 +75,6 @@ class AcousticPassiveSensorApp : public cSimpleModule
         auto *batteryMobility = check_and_cast<inet::IMobility *>(battery->getSubmodule("mobility"));
         const auto& sourcePosition = sourceMobility->getCurrentPosition();
         const auto& batteryPosition = batteryMobility->getCurrentPosition();
-        const double dx = sourcePosition.x - batteryPosition.x;
-        const double dy = sourcePosition.y - batteryPosition.y;
-        const double dz = sourcePosition.z - batteryPosition.z;
-        const double horizontalDistance = std::hypot(dx, dy);
         // INET coordinates are 3D, so this includes vertical separation.
         const double distanceMeters = sourcePosition.distance(batteryPosition);
         // Convert source level to received level, then compare against the stronger threshold.
@@ -91,15 +85,6 @@ class AcousticPassiveSensorApp : public cSimpleModule
 
         if (distanceMeters <= sensingRadiusMeters && receivedLevelDb >= thresholdDb) {
             auto *detection = new AcousticDetection("passiveAcousticDetection");
-            const double lossRatioDb = sourceLevelDb - receivedLevelDb;
-            detection->estimatedRangeMeters = underwaterharbor::propagation::AcousticPathLoss::rangeMeters(
-                    lossRatioDb, effectiveFrequencyHz, spreadingFactor);
-            detection->estimatedBearingDegrees = std::atan2(dy, dx) * 180.0 / M_PI
-                    + uniform(-bearingErrorRadians, bearingErrorRadians) * 180.0 / M_PI;
-            detection->estimatedElevationDegrees = std::atan2(dz, horizontalDistance) * 180.0 / M_PI
-                    + uniform(-bearingErrorRadians, bearingErrorRadians) * 180.0 / M_PI;
-            detection->estimatedElevationDegrees = std::max(-90.0,
-                    std::min(90.0, detection->estimatedElevationDegrees));
             detection->receivedLevelDb = receivedLevelDb;
             detection->detectionTime = simTime();
             emit(detectionsSignal, 1L);
