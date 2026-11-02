@@ -652,3 +652,27 @@ completed work, and verification or remaining validation.
 - Request: Correct the placement of the acoustic alert and propagation simplification AI change record.
 - Completed: Appended this correction at the end of `AIUSE.md`. The 16:15:27 entry records removal of `RandomPropagation`, alert range/location/angle estimates, and terminal correlation; it was inserted before older entries and is left unchanged to comply with append-only history.
 - Verification / pending: Reaffirming the recorded OMNeT++ 6.4.0 / INET 4.6.0 serial build and Cmdenv run 0 / seed 12345 checks: `AcousticPassiveOverlap` completed at 65 s and `AcousticBattery` at 120 s; received-level samples and reduced payload lengths were confirmed. `git diff --check` passed; Qtenv was outside scope.
+
+## 2026-11-01T09:14:09-05:00
+- Model: GPT-6
+- Request: Replace the outdated Docker setup with a Cmdenv workflow and document the WSLg Qtenv setup and result files.
+- Completed: Updated `Dockerfile` for the official OMNeT++ 6.4.0 image and INET 4.6.0; added `.dockerignore`, `scripts/run-docker.sh`, and concise setup and run guidance in `README.md` and `docs/RUNNING.md`.
+- Verification / pending: `bash -n scripts/run-docker.sh` and `git diff --check` passed; native debug build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. Cmdenv run 0 / `AcousticBattery` stopped during setup because the current uncommitted INI leaves `r1.acousticRadio.transmitter.preambleDuration` unset. Docker is unavailable in this environment, so image build and container run remain pending. Existing INI edits were preserved.
+
+## 2026-11-01T09:20:24-05:00
+- Model: GPT-6
+- Request: Address README review comments by keeping the original WSL setup/build instructions and explaining them.
+- Completed: Restored the historical quick-start and integrated-terminal commands in `README.md`, explained their version/build limitations, added pinned OMNeT++ 6.4.0 / INET 4.6.0 instructions, and pointed to named sections in `docs/RUNNING.md`.
+- Verification / pending: `git diff --check` passed. Documentation-only change; no build or simulation run. Existing user edits in other files were preserved.
+
+## 2026-11-01T09:20:04-05:00
+- Model: GPT-6
+- Request: Add configurable, correlated Gaussian variation to underwater acoustic path loss using supplied 3 dB standard deviation and 1 s correlation time.
+- Completed: Added an exponential Ornstein–Uhlenbeck loss process per reciprocal endpoint-position pair and carrier frequency in `AcousticPathLoss`; exposed `fluctuationStdDev` and `fluctuationCorrelationTime` in its NED type and `AcousticBattery` INI; documented the process and limitations in `docs/ACOUSTIC_BATTERY_NETWORK.md`. Restored the required router APSK transmitter assignments after the run exposed that INET needs them to construct receive-only radios.
+- Verification / pending: Debug build and `AcousticBattery` run 0 / seed 12345 / 120 s succeeded with OMNeT++ 6.4.0 and INET 4.6.0; repeat run matched event count 1306 and terminal counts (6 alerts, 5 statuses). A zero-standard-deviation 1 s run passed; a zero-correlation-time configuration failed with the intended validation error. Qtenv and empirical fit of the supplied values to a specified site/frequency/range remain pending. Scoped `git diff --check` passed; unrestricted check reports pre-existing trailing whitespace in `README.md` line 5.
+
+## 2026-11-01T09:23:02-05:00
+- Model: GPT-6
+- Request: Isolate the new path-loss fluctuation from existing packet-error randomness and complete final verification.
+- Completed: Mapped `AcousticPathLoss` local RNG 0 to a dedicated global RNG 1, explicitly seeded 12346 while retaining RNG 0 seed 12345; updated the acoustic model notes and final verification record. This entry corrects preliminary counts recorded at 09:20, which were from the pre-isolation RNG implementation.
+- Verification / pending: Rebuilt with OMNeT++ 6.4.0 / INET 4.6.0. Final `AcousticBattery` run 0 / seeds 12345 and 12346 / 120 s completed at event 1272 with 9 alerts and 4 statuses; same-seed repeat matched. With σ=0, it completed at event 1271 with 6 alerts and 4 statuses. Invalid zero correlation time was rejected; Qtenv and empirical applicability of the supplied measurements remain pending. Scoped `git diff --check` passed.

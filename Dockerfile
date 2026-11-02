@@ -1,13 +1,14 @@
-FROM omnetpp/omnetpp-gui:u18.04-5.5.1
+FROM ghcr.io/omnetpp/omnetpp:u26.04-6.4.0
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-	make build-essential diffutils pkg-config ccache clang lld gdb lldb
+USER root
 
-RUN useradd -m -u 1000 omnet-user
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /root/models
+RUN git clone --depth 1 --branch v4.6.0 https://github.com/inet-framework/inet.git /opt/inet-4.6.0 \
+    && cd /opt/inet-4.6.0 \
+    && make makefiles \
+    && make MODE=release -j2
 
-ENV PATH="/root/omnetpp/bin:$PATH"
-
-USER omnet-user
-
+WORKDIR /workspace/omnetpp

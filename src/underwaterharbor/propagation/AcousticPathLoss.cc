@@ -1,9 +1,14 @@
 #include "AcousticPathLoss.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include "inet/common/InitStages.h"
+#include <omnetpp/checkandcast.h>
+#include "inet/physicallayer/wireless/common/contract/packetlevel/IArrival.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
 
 namespace underwaterharbor {
 namespace propagation {
@@ -16,9 +21,13 @@ void AcousticPathLoss::initialize(int stage)
     if (stage == inet::INITSTAGE_LOCAL) {
         spreadingFactor = par("spreadingFactor").doubleValue();
         effectiveFrequencyHz = par("effectiveFrequency").doubleValue();
+        fluctuationStdDevDb = par("fluctuationStdDev").doubleValue();
+        fluctuationCorrelationTimeSec = par("fluctuationCorrelationTime").doubleValue();
         if (!std::isfinite(spreadingFactor) || spreadingFactor <= 0 ||
-                !std::isfinite(effectiveFrequencyHz) || effectiveFrequencyHz <= 0)
-            throw omnetpp::cRuntimeError("AcousticPathLoss requires positive finite spreadingFactor and effectiveFrequency");
+                !std::isfinite(effectiveFrequencyHz) || effectiveFrequencyHz <= 0 ||
+                !std::isfinite(fluctuationStdDevDb) || fluctuationStdDevDb < 0 ||
+                !std::isfinite(fluctuationCorrelationTimeSec) || fluctuationCorrelationTimeSec <= 0)
+            throw omnetpp::cRuntimeError("AcousticPathLoss requires positive finite spreadingFactor, effectiveFrequency, and fluctuationCorrelationTime, and a nonnegative finite fluctuationStdDev");
     }
 }
 
@@ -68,6 +77,49 @@ double AcousticPathLoss::computePathLoss(inet::mps, inet::Hz frequency, inet::m 
     const double frequencyHz = frequency.get() > 0 ? frequency.get() : effectiveFrequencyHz;
     const double lossDb = transmissionLossDb(distance.get(), frequencyHz, spreadingFactor);
     return std::pow(10.0, -lossDb / 10.0);
+}
+
+double AcousticPathLoss::getFluctuationDb(const LinkKey& link, omnetpp::simtime_t time) const
+{
+    if (fluctuationStdDevDb == 0)
+        return 0;
+
+    auto it = linkFluctuations.find(link);
+    if (it == linkFluctuations.end()) {
+        // Start each link in the stationary distribution of the OU process.
+        return linkFluctuations.emplace(link, FluctuationState{time, normal(0, fluctuationStdDevDb, 1)}).first->second.valueDb;
+    }
+
+    auto& state = it->second;
+    if (time > state.time) {
+        const double elapsed = (time - state.time).dbl();
+        const double decay = std::exp(-elapsed / fluctuationCorrelationTimeSec);
+        const double innovationStdDev = fluctuationStdDevDb * std::sqrt(std::max(0.0, 1.0 - decay * decay));
+        state.valueDb = decay * state.valueDb + innovationStdDev * normal(0, 1, 1);
+        state.time = time;
+    }
+    // Repeated queries at the same simulation time reuse the same link sample.
+    return state.valueDb;
+}
+
+double AcousticPathLoss::computePathLoss(const inet::physicallayer::ITransmission *transmission,
+        const inet::physicallayer::IArrival *arrival) const
+{
+    const auto *analogModel = omnetpp::check_and_cast<const inet::physicallayer::INarrowbandSignalAnalogModel *>(transmission->getAnalogModel());
+    const auto& tx = transmission->getStartPosition();
+    const auto& rx = arrival->getStartPosition();
+    std::array<double, 3> first = {tx.x, tx.y, tx.z};
+    std::array<double, 3> second = {rx.x, rx.y, rx.z};
+    if (second < first)
+        std::swap(first, second);
+    const LinkKey link = {first[0], first[1], first[2], second[0], second[1], second[2], analogModel->getCenterFrequency().get()};
+
+    const double frequencyHz = analogModel->getCenterFrequency().get() > 0 ? analogModel->getCenterFrequency().get() : effectiveFrequencyHz;
+    const double distanceMeters = tx.distance(rx);
+    const double deterministicLossDb = transmissionLossDb(distanceMeters, frequencyHz, spreadingFactor);
+    const double fluctuationDb = getFluctuationDb(link, arrival->getStartTime());
+    const double fluctuatingLossDb = deterministicLossDb + fluctuationDb;
+    return std::pow(10.0, -fluctuatingLossDb / 10.0);
 }
 
 inet::m AcousticPathLoss::computeRange(inet::mps, inet::Hz frequency, double loss) const
