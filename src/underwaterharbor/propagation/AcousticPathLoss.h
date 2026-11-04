@@ -9,7 +9,10 @@
 namespace underwaterharbor {
 namespace propagation {
 
-/** Models spherical spreading and Thorp absorption for underwater acoustic links. */
+/**
+ * Models spherical spreading, Thorp absorption, and optional correlated
+ * transmission-loss variation for underwater acoustic links.
+ */
 class AcousticPathLoss : public inet::physicallayer::PathLossBase
 {
   private:
@@ -25,23 +28,65 @@ class AcousticPathLoss : public inet::physicallayer::PathLossBase
     };
     mutable std::map<LinkKey, FluctuationState> linkFluctuations;
 
+    /**
+     * Gets or advances the saved Gaussian loss variation for one link.
+     * @param link The endpoint pair and carrier frequency identifying the link.
+     * @param time The simulation time at which the link is observed.
+     * @return The link's current loss variation in dB.
+     */
     double getFluctuationDb(const LinkKey& link, omnetpp::simtime_t time) const;
 
   protected:
     void initialize(int stage) override;
 
   public:
-    /** Returns transmission loss in dB for a distance in metres and frequency in Hz. */
+    /**
+     * Calculates deterministic spreading plus Thorp loss.
+     * @param distanceMeters Transmitter-to-receiver distance, in metres.
+     * @param frequencyHz Carrier frequency, in hertz.
+     * @param spreadingFactor Exponent used by the spreading-loss equation.
+     * @return Transmission loss, in dB, before random channel variation.
+     */
     static double transmissionLossDb(double distanceMeters, double frequencyHz, double spreadingFactor);
-    /** Estimates range in metres by inverting transmission loss in dB. */
+    /**
+     * Estimates distance by inverting the deterministic loss equation.
+     * @param transmissionLossDb Loss factor expressed as a dB loss value.
+     * @param frequencyHz Carrier frequency, in hertz.
+     * @param spreadingFactor Exponent used by the spreading-loss equation.
+     * @return Estimated distance, in metres, or NaN when no estimate is available.
+     */
     static double rangeMeters(double transmissionLossDb, double frequencyHz, double spreadingFactor);
 
-    /** Returns the linear power ratio used by INET's radio medium. */
+    /**
+     * Computes loss from only propagation speed, frequency, and distance.
+     * INET uses this form for calculations that do not have a specific packet
+     * transmission/arrival. It applies deterministic loss only.
+     * @param propagationSpeed Propagation speed supplied by INET; unused by this model.
+     * @param frequency Carrier frequency, or zero when INET requests the configured fallback.
+     * @param distance Transmitter-to-receiver distance.
+     * @return Linear power ratio: 1 means no loss; values nearer zero mean more loss.
+     */
     double computePathLoss(inet::mps propagationSpeed, inet::Hz frequency, inet::m distance) const override;
-    /** Applies one temporally correlated loss sample to this transmitter-receiver link. */
+    /**
+     * Computes loss for a specific transmission and receiver arrival.
+     * This is the normal radio-reception path. It identifies the link and
+     * arrival time, then applies deterministic and correlated random loss.
+     * @param transmission The outgoing radio transmission, including its carrier and position.
+     * @param arrival This receiver's arrival of that transmission, including position and time.
+     * @return Linear power ratio: 1 means no loss; values nearer zero mean more loss.
+     */
     double computePathLoss(const inet::physicallayer::ITransmission *transmission,
             const inet::physicallayer::IArrival *arrival) const override;
-    /** Returns the distance in metres corresponding to a linear power ratio. */
+    /**
+     * Converts a linear loss factor into an estimated range.
+     * The inverse uses deterministic loss; it does not invert a random sample.
+     * Returns NaN when INET has not supplied a carrier frequency, because a
+     * range estimate cannot be selected for an unspecified frequency.
+     * @param propagationSpeed Propagation speed supplied by INET; unused by this model.
+     * @param frequency Carrier frequency required for a range estimate.
+     * @param loss Linear power ratio returned by a path-loss calculation.
+     * @return Estimated range in metres, or NaN for an invalid/unavailable estimate.
+     */
     inet::m computeRange(inet::mps propagationSpeed, inet::Hz frequency, double loss) const override;
 };
 

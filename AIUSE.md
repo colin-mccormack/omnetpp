@@ -676,3 +676,81 @@ completed work, and verification or remaining validation.
 - Request: Isolate the new path-loss fluctuation from existing packet-error randomness and complete final verification.
 - Completed: Mapped `AcousticPathLoss` local RNG 0 to a dedicated global RNG 1, explicitly seeded 12346 while retaining RNG 0 seed 12345; updated the acoustic model notes and final verification record. This entry corrects preliminary counts recorded at 09:20, which were from the pre-isolation RNG implementation.
 - Verification / pending: Rebuilt with OMNeT++ 6.4.0 / INET 4.6.0. Final `AcousticBattery` run 0 / seeds 12345 and 12346 / 120 s completed at event 1272 with 9 alerts and 4 statuses; same-seed repeat matched. With σ=0, it completed at event 1271 with 6 alerts and 4 statuses. Invalid zero correlation time was rejected; Qtenv and empirical applicability of the supplied measurements remain pending. Scoped `git diff --check` passed.
+
+## 2026-11-02T14:30:15-05:00
+- Model: GPT-6
+- Request: Make HarborProtection result analysis easier to read without changing built-in recording.
+- Completed: Replaced `AcousticBatterySmoke.anf` with `HarborProtection.anf`, covering the eight named configurations and adding six OMNeT++ chart-template views for packet flow, packet types, drops, and radio summaries. Moved the old analysis file and a temporary chart check to `/tmp`.
+- Verification / pending: OMNeT++ 6.4 `opp_charttool info`, chart execution, and SVG export succeeded against available results. Only `AcousticBattery` results currently exist for the eight patterns. IDE opening and other configurations’ charts remain pending; simulation sources and recording settings were unchanged.
+
+## 2026-11-02T15:18:25-05:00
+- Model: GPT-6
+- Request: Remove redundant custom recording and remove analysis charts.
+- Completed: Removed redundant total, queue, ignored-copy, and expiry signals/statistics plus their emitters from `AcousticModules.cc` and `AcousticModules.ned`; kept typed packet, transmission, drop-cause, terminal receipt, sensor detection, and INET statistics. Removed the HarborProtection analysis file because its chart-free input list adds no function beyond OMNeT++'s result browser.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 and INET 4.6.0. `AcousticBattery`, run 0, completed in Cmdenv at 120 s; output contains the retained typed packet, transmission, and PER/PHY drop scalars, with removed counters absent. `git diff --check` passed. Qtenv was not exercised; global scalar/vector recording settings were not changed.
+
+## 2026-11-03T23:03:55-05:00
+- Model: GPT-6
+- Request: Implement the confirmed projected isometric underwater view in Qtenv.
+- Completed: Updated `src/underwaterharbor/acoustic/AcousticCoverageVisualizer.cc` to project battery, router, and ship positions from physical x/y/z onto the existing 2D canvas, and draw a shaded seabed grid plus projected coverage and ship outlines. Documented the visual behavior and OMNeT++ 6.4 API references in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0 / seed 12345, initialized and reached 1 s in Cmdenv. Qtenv loaded project and INET image resources and was stopped after the 20 s launch check; visual inspection of the rendered canvas remains pending. Scoped whitespace checks passed; whole-tree `git diff --check` still reports pre-existing trailing whitespace in `AcousticModules.cc` line 95.
+
+## 2026-11-03T18:35:06-05:00
+- Model: GPT-6
+- Request: Make `AcousticPathLoss.cc` and `AcousticModules.cc` easier to read while retaining their functionality.
+- Completed: Expanded path-loss equations and correlated-fluctuation updates into named intermediate steps; clarified packet casts, route lookup, duration calculation, frame naming, and Qtenv label construction in `AcousticModules.cc`. Preserved the existing counter-removal edits in `AcousticModules.cc` and `AcousticModules.ned`.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 and INET 4.6.0. The current `AcousticBattery` run 0 fails during network initialization with the path-loss input validation error; the pre-refactor `src/omnetpp_dbg` binary fails identically with the current INI, so this is not isolated to the readability edits. Scoped `git diff --check` passed. Qtenv validation remains pending.
+
+## 2026-11-03T18:38:12-05:00
+- Model: GPT-6
+- Request: Make frame-name and Qtenv display code easier to understand and add in-source explanations.
+- Completed: Rewrote frame-name assembly as sequential steps and documented the purpose and displayed fields of battery/gateway labels; added comments explaining deterministic loss, per-link OU state updates, and received-power conversion in `AcousticPathLoss.cc`.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 and INET 4.6.0; scoped `git diff --check` passed. No new simulation run was made for this documentation/readability pass; the earlier current-INI run failure is recorded above. Qtenv validation remains pending.
+
+## 2026-11-03T18:59:05-05:00
+- Model: GPT-6
+- Request: Add Doxygen-style method comments and clarify why `AcousticPathLoss` has two `computePathLoss` overloads.
+- Completed: Documented the `AcousticPathLoss` methods in its header and implementation, including the distinct parameter-only and per-transmission/per-arrival calculations and their outputs.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 and INET 4.6.0. This was a documentation-only change; no simulation run or Qtenv session was performed. `git diff --check` remains pending.
+
+## 2026-11-03T18:59:41-05:00
+- Model: GPT-6
+- Request: Correct the prior verification note and record the final Doxygen comments.
+- Completed: Added this append-only correction: the scoped `git diff --check` completed successfully. The method documentation was added to `AcousticPathLoss.h` and `AcousticPathLoss.cc`.
+- Verification / pending: The OMNeT++ 6.4.0 / INET 4.6.0 debug build passed; scoped `git diff --check` passed. No simulation run or Qtenv session was performed for these documentation changes.
+
+## 2026-11-03T21:22:22-05:00
+- Model: GPT-6
+- Request: Diagnose and fix the `AcousticPathLoss` validation error during network initialization.
+- Completed: Recorded invalid input values in the path-loss validation error. Updated `computeRange()` to return NaN when INET supplies an unspecified (NaN) range-estimation frequency, rather than passing it into the Thorp formula; documented this behavior in the header and implementation.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0, completed in Cmdenv to 120 s; the result file contains gateway and terminal typed packet counts. The prior failure was confirmed as `computeRange()` receiving distance 1e9 m, frequency NaN Hz, and spreading factor 2. Qtenv remains unverified; no empirical range validation was performed.
+
+## 2026-11-03T21:36:16-05:00
+- Model: GPT-6
+- Request: Configure the missing frequency used by INET's medium-limit range estimate.
+- Completed: Added `*.radioMedium.mediumLimitCache.centerFrequency = 10kHz` to `simulations/HarborProtection/omnetpp.ini`, matching the battery and router radio carriers. Kept `computeRange()`'s NaN response as a fallback for other configurations that leave frequency unspecified.
+- Verification / pending: `AcousticBattery`, run 0, completed in Cmdenv to 120 s with OMNeT++ 6.4.0 / INET 4.6.0; result scalars show battery-generated reports and gateway/terminal receipts. Scoped `git diff --check` passed. Qtenv and empirical validation of the estimated range remain pending.
+
+## 2026-11-03T22:13:17-05:00
+- Model: GPT-6
+- Request: Record received acoustic power and SNIR for radio-detected packet receptions without logging sub-detection signals.
+- Completed: Added two vector statistics to the battery and gateway applications. They read INET's `SignalPowerInd` and `SnirInd` from packets before the application's PHY-error and PER checks. INET 4.6.0 reference source: [ReceiverBase.cc](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/physicallayer/wireless/common/base/packetlevel/ReceiverBase.cc) and [SignalTag.msg](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/physicallayer/wireless/common/contract/packetlevel/SignalTag.msg), accessed 2026-11-03.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build passed. `AcousticBattery`, run 0, seed 12345, completed in Cmdenv to 120 s; the `.vec` file contains paired received-power and minimum-SNIR samples for 49 detected receptions across the battery and gateway apps. Qtenv and statistical validation across multiple runs remain pending.
+
+## 2026-11-03T22:19:42-05:00
+- Model: GPT-6
+- Request: Correct the preceding AIUSE timestamp to the actual local completion time.
+- Completed: Appended this timestamp correction; the preceding entry timestamp is earlier than the build/run work it describes.
+- Verification / pending: Timestamp checked against local Toronto time. No model files changed by this correction.
+
+## 2026-11-03T23:28:45-05:00
+- Model: GPT-6
+- Request: Correct the isometric visualization implementation to use INET 4.6's built-in scene projection.
+- Completed: Corrects the earlier 23:03 entry: replaced hand-coded coordinate projection with INET `CanvasProjection`, added conditional `SceneCanvasVisualizer` in `HarborProtectionNetwork.ned`, configured its `viewAngle`, scale, and translation in `simulations/HarborProtection/omnetpp.ini`, and updated `docs/ACOUSTIC_BATTERY_NETWORK.md` with the version-matched INET 4.6.0 showcase/API source.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0 / seed 12345, initialized and completed at 1 s in Cmdenv. Qtenv loaded the NED project and image resources before the 20 s startup timeout; human inspection of the rendered canvas remains pending. Scoped `git diff --check` passed.
+
+## 2026-11-04T09:54:57-05:00
+- Model: GPT-6
+- Request: Make the projected isometric underwater canvas use one consistent blue throughout.
+- Completed: Set the network background and seabed plane to opaque deep-sea blue `#145d77` in `simulations/HarborProtection/HarborProtectionNetwork.ned` and `src/underwaterharbor/acoustic/AcousticCoverageVisualizer.cc`; updated `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0, initialized and reached the 1 s stop time in Cmdenv. Qtenv loaded the model and images during its 20 s startup check, then timed out; visual inspection of the rendered canvas remains pending. Scoped `git diff --check` passed.

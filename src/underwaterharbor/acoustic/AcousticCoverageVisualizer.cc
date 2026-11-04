@@ -1,62 +1,189 @@
 #include <omnetpp.h>
+#include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 #include "inet/common/InitStages.h"
+#include "inet/common/geometry/common/CanvasProjection.h"
 #include "inet/mobility/contract/IMobility.h"
 
 using namespace omnetpp;
 
-/** Draws each battery's configured sensing radius on the Qtenv network canvas. */
+namespace {
+
+constexpr double pi = 3.1415926535897932;
+
+struct Position3d {
+    double x;
+    double y;
+    double z;
+};
+
+static cFigure::Point project(const inet::CanvasProjection *projection, const Position3d& position)
+{
+    return projection->computeCanvasPoint(inet::Coord(position.x, position.y, position.z));
+}
+
+static Position3d readPosition(cModule *module)
+{
+    auto *mobility = check_and_cast<inet::IMobility *>(module->getSubmodule("mobility"));
+    const auto position = mobility->getCurrentPosition();
+    return {position.x, position.y, position.z};
+}
+
+static void placeModule(cModule *module, const inet::CanvasProjection *projection, const Position3d& position)
+{
+    const auto point = project(projection, position);
+    const std::string x = std::to_string(point.x);
+    const std::string y = std::to_string(point.y);
+    module->getDisplayString().setTagArg("p", 0, x.c_str());
+    module->getDisplayString().setTagArg("p", 1, y.c_str());
+}
+
+static void addProjectedPolygon(cCanvas *canvas, const inet::CanvasProjection *projection, const char *name,
+        const std::vector<Position3d>& vertices, int zIndex)
+{
+    auto *polygon = new cPolygonFigure(name);
+    polygon->setZIndex(zIndex);
+    for (const auto& vertex : vertices)
+        polygon->addPoint(project(projection, vertex));
+    canvas->addFigure(polygon);
+}
+
+} // namespace
+
+/** Projects the underwater scene into Qtenv's built-in 2D canvas. */
 class AcousticCoverageVisualizer : public cSimpleModule
 {
   private:
-    /** Reads initialized mobility positions and draws each battery's range slice. */
-    void drawCoverage() {
-        // Keep this projection aligned with the battery, gateway, and ship icons.
-        constexpr double pixelsPerMeter = 0.1166666667;
-        constexpr double originX = 400;
-        constexpr double originY = 600;
-        cModule *network = getParentModule();
-        cCanvas *canvas = network->getCanvas();
-        const auto sourcePosition = check_and_cast<inet::IMobility *>(
-                network->getSubmodule("obstruction")->getSubmodule("mobility"))->getCurrentPosition();
+    /** Repositions underwater icons from their initialized physical 3D coordinates. */
+    void projectObjects(cModule *network, const inet::CanvasProjection *projection, Position3d& sourcePosition,
+            Position3d& minimum, Position3d& maximum)
+    {
+        auto include = [&](cModule *module) {
+            const auto position = readPosition(module);
+            placeModule(module, projection, position);
+            minimum.x = std::min(minimum.x, position.x);
+            minimum.y = std::min(minimum.y, position.y);
+            minimum.z = std::min(minimum.z, position.z);
+            maximum.x = std::max(maximum.x, position.x);
+            maximum.y = std::max(maximum.y, position.y);
+            maximum.z = std::max(maximum.z, position.z);
+            return position;
+        };
+
+        for (int i = 0; i < network->getSubmoduleVectorSize("battery"); ++i)
+            include(network->getSubmodule("battery", i));
+        include(network->getSubmodule("r1"));
+        include(network->getSubmodule("r2"));
+        include(network->getSubmodule("r3"));
+        sourcePosition = include(network->getSubmodule("obstruction"));
+    }
+
+    /** Draws a blue seabed plane and a sparse grid in the same projection. */
+    void drawSeabed(cCanvas *canvas, const inet::CanvasProjection *projection,
+            const Position3d& minimum, const Position3d& maximum)
+    {
+        constexpr double margin = 1200; // metres, presentation-only space around the scene
+        const double x0 = minimum.x - margin;
+        const double x1 = maximum.x + margin;
+        const double y0 = minimum.y - margin;
+        const double y1 = maximum.y + margin;
+        const double floorZ = minimum.z - 40;
+
+        auto *floor = new cPolygonFigure("isometricSeabed");
+        floor->setZIndex(-100);
+        floor->addPoint(project(projection, {x0, y0, floorZ}));
+        floor->addPoint(project(projection, {x1, y0, floorZ}));
+        floor->addPoint(project(projection, {x1, y1, floorZ}));
+        floor->addPoint(project(projection, {x0, y1, floorZ}));
+        floor->setFilled(true);
+        // Match the network background so the seabed plane has no visible edge.
+        floor->setFillColor(cFigure::Color(20, 93, 119));
+        floor->setFillOpacity(1);
+        floor->setLineColor(cFigure::Color(20, 93, 119));
+        floor->setLineOpacity(1);
+        floor->setLineWidth(1.5);
+        canvas->addFigure(floor);
+
+        auto addGridLine = [&](const char *name, const Position3d& a, const Position3d& b) {
+            auto *line = new cPolylineFigure(name);
+            line->setZIndex(-99);
+            line->addPoint(project(projection, a));
+            line->addPoint(project(projection, b));
+            line->setLineColor(cFigure::Color(112, 190, 207));
+            line->setLineOpacity(0.32);
+            line->setLineWidth(1);
+            canvas->addFigure(line);
+        };
+
+        int index = 0;
+        for (double x = std::ceil(x0 / 1000) * 1000; x < x1; x += 1000)
+            addGridLine(("seabedGridX-" + std::to_string(index++)).c_str(), {x, y0, floorZ}, {x, y1, floorZ});
+        index = 0;
+        for (double y = std::ceil(y0 / 1000) * 1000; y < y1; y += 1000)
+            addGridLine(("seabedGridY-" + std::to_string(index++)).c_str(), {x0, y, floorZ}, {x1, y, floorZ});
+    }
+
+    /** Draws the range cross-sections and illustrative ship footprint. */
+    void drawCoverageAndShip(cModule *network, cCanvas *canvas,
+            const inet::CanvasProjection *projection, const Position3d& sourcePosition)
+    {
+        constexpr int samples = 64;
         const int batteryCount = network->getSubmoduleVectorSize("battery");
         for (int i = 0; i < batteryCount; ++i) {
             cModule *battery = network->getSubmodule("battery", i);
-            const auto position = check_and_cast<inet::IMobility *>(
-                    battery->getSubmodule("mobility"))->getCurrentPosition();
-            const double radiusMeters = battery->par("sensingRadius").doubleValue();
+            const auto position = readPosition(battery);
+            const double sensingRadius = battery->par("sensingRadius").doubleValue();
             const double depthOffset = sourcePosition.z - position.z;
-            if (std::abs(depthOffset) > radiusMeters)
+            if (std::abs(depthOffset) > sensingRadius)
                 continue;
 
-            // A top-down view shows the 3D detection sphere's slice at source depth.
-            const double radius = std::sqrt(radiusMeters * radiusMeters - depthOffset * depthOffset) * pixelsPerMeter;
+            const double horizontalRadius = std::sqrt(sensingRadius * sensingRadius - depthOffset * depthOffset);
+            std::vector<Position3d> ring;
+            ring.reserve(samples);
+            for (int sample = 0; sample < samples; ++sample) {
+                const double angle = 2 * pi * sample / samples;
+                ring.push_back({position.x + horizontalRadius * std::cos(angle),
+                        position.y + horizontalRadius * std::sin(angle), sourcePosition.z});
+            }
+
             const std::string name = "acousticCoverage-" + std::to_string(i);
-            auto *circle = new cOvalFigure(name.c_str());
-            circle->setBounds(cFigure::Rectangle(originX + position.x * pixelsPerMeter - radius,
-                    originY - position.y * pixelsPerMeter - radius, 2 * radius, 2 * radius));
-            circle->setLineColor(cFigure::Color(35, 150, 205));
-            circle->setLineWidth(1.5);
-            circle->setLineStyle(cFigure::LINE_DASHED);
-            circle->setLineOpacity(0.8);
-            circle->setFilled(false);
-            canvas->addFigure(circle);
+            auto *figure = new cPolygonFigure(name.c_str());
+            figure->setZIndex(-90);
+            for (const auto& point : ring)
+                figure->addPoint(project(projection, point));
+            figure->setLineColor(cFigure::Color(91, 220, 235));
+            figure->setLineWidth(1.5);
+            figure->setLineStyle(cFigure::LINE_DASHED);
+            figure->setLineOpacity(0.85);
+            figure->setFilled(false);
+            canvas->addFigure(figure);
         }
 
-        // The outline is a schematic top-down footprint; draft is shown in the ship label.
-        constexpr double shipLengthMeters = 100;
-        constexpr double shipBeamMeters = 20;
-        auto *shipOutline = new cRectangleFigure("illustrativeShipFootprint");
-        shipOutline->setBounds(cFigure::Rectangle(
-                originX + sourcePosition.x * pixelsPerMeter - shipLengthMeters * pixelsPerMeter / 2,
-                originY - sourcePosition.y * pixelsPerMeter - shipBeamMeters * pixelsPerMeter / 2,
-                shipLengthMeters * pixelsPerMeter, shipBeamMeters * pixelsPerMeter));
-        shipOutline->setLineColor(cFigure::Color(30, 60, 85));
-        shipOutline->setLineWidth(2);
-        shipOutline->setFilled(false);
-        canvas->addFigure(shipOutline);
+        constexpr double shipLength = 100; // metres, illustrative footprint
+        constexpr double shipBeam = 20; // metres, illustrative footprint
+        const double halfLength = shipLength / 2;
+        const double halfBeam = shipBeam / 2;
+        addProjectedPolygon(canvas, projection, "illustrativeShipFootprint", {
+                {sourcePosition.x - halfLength, sourcePosition.y - halfBeam, sourcePosition.z},
+                {sourcePosition.x + halfLength, sourcePosition.y - halfBeam, sourcePosition.z},
+                {sourcePosition.x + halfLength, sourcePosition.y + halfBeam, sourcePosition.z},
+                {sourcePosition.x - halfLength, sourcePosition.y + halfBeam, sourcePosition.z}}, -80);
+    }
+
+    void drawScene()
+    {
+        cModule *network = getParentModule();
+        cCanvas *canvas = network->getCanvas();
+        const auto *projection = inet::CanvasProjection::getCanvasProjection(canvas);
+        Position3d minimum{INFINITY, INFINITY, INFINITY};
+        Position3d maximum{-INFINITY, -INFINITY, -INFINITY};
+        Position3d sourcePosition{};
+        projectObjects(network, projection, sourcePosition, minimum, maximum);
+        drawSeabed(canvas, projection, minimum, maximum);
+        drawCoverageAndShip(network, canvas, projection, sourcePosition);
     }
 
   protected:
@@ -64,9 +191,9 @@ class AcousticCoverageVisualizer : public cSimpleModule
 
     void initialize(int stage) override
     {
-        // INET mobility is initialized before INITSTAGE_LAST; draw before Qtenv opens.
+        // Mobility is initialized before INITSTAGE_LAST; draw before Qtenv opens.
         if (stage == inet::INITSTAGE_LAST)
-            drawCoverage();
+            drawScene();
     }
 };
 

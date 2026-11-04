@@ -8,15 +8,17 @@ import underwaterharbor.acoustic.BatteryAcousticNode;
 import underwaterharbor.acoustic.UnderwaterRadioMedium;
 import underwaterharbor.objects.TargetObject;
 import underwaterharbor.acoustic.AcousticCoverageVisualizer;
+import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 
 network HarborProtectionNetwork
 {
     parameters:
-        @display("bgb=2200,1400,#b8e1f2,#2b6f8c,1");
+        @display("bgb=2200,1400,#145d77,#145d77,1");
         bool enableAcoustic = default(false);
     submodules:
         radioMedium: UnderwaterRadioMedium if enableAcoustic { @display("p=900,1050;i=block/tunnel"); }
         obstruction: TargetObject if enableAcoustic;
+        sceneVisualizer: SceneCanvasVisualizer if enableAcoustic { @display("p=1950,1250;i=block/app;is=vs;t=Scene projection"); }
         acousticCoverage: AcousticCoverageVisualizer if enableAcoustic;
         r1: AcousticReadyRouter { parameters: numEthInterfaces = 1; @display("p=400,600;i=device/router"); }
         r2: AcousticReadyRouter { parameters: numEthInterfaces = 2; @display("p=750,600;i=device/router"); }

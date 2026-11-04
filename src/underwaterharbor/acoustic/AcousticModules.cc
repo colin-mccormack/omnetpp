@@ -14,6 +14,7 @@
 #include "inet/applications/udpapp/UdpSink.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 #include "AcousticPassiveSensorApp.h"
 #include "../../common/packets/AcousticNodeAlert_m.h"
 #include "../../common/packets/AcousticNodeStatus_m.h"
@@ -34,10 +35,10 @@ static void updateQtenvPosition(cModule *node, double xMetres, double yMetres) {
     constexpr double pixelsPerMetre = 0.1166666667;
     constexpr double originX = 400;
     constexpr double originY = 600;
-    const std::string x = std::to_string(originX + xMetres * pixelsPerMetre);
-    const std::string y = std::to_string(originY - yMetres * pixelsPerMetre);
-    node->getDisplayString().setTagArg("p", 0, x.c_str());
-    node->getDisplayString().setTagArg("p", 1, y.c_str());
+    const std::string canvasX = std::to_string(originX + xMetres * pixelsPerMetre);
+    const std::string canvasY = std::to_string(originY - yMetres * pixelsPerMetre);
+    node->getDisplayString().setTagArg("p", 0, canvasX.c_str());
+    node->getDisplayString().setTagArg("p", 1, canvasY.c_str());
 }
 
 /**
@@ -60,7 +61,7 @@ enum class AcousticMessageType { STATUS, ALERT };
 
 /** Identifies the typed payload in an acoustic or terminal INET packet. */
 static AcousticMessageType getAcousticMessageType(const inet::Packet *packet) {
-    const auto payload = packet->peekData();
+    const inet::Ptr<const inet::Chunk> payload = packet->peekData();
     if (inet::dynamicPtrCast<const AcousticNodeStatus>(payload) != nullptr)
         return AcousticMessageType::STATUS;
     if (inet::dynamicPtrCast<const AcousticNodeAlert>(payload) != nullptr)
@@ -90,6 +91,25 @@ class AcousticFrame : public inet::Packet {
 };
 
 /**
+ * Records radio quality values attached to a packet that reached its app.
+ * 
+ */
+static void recordReceptionQuality(cComponent *module, const inet::Packet *packet,
+        simsignal_t receivedPowerSignal, simsignal_t minimumSnirSignal)
+{
+    if (!packet->hasTag<inet::SignalPowerInd>() || !packet->hasTag<inet::SnirInd>())
+        throw cRuntimeError("received acoustic packet is missing INET signal-power or SNIR indications");
+
+    const inet::Ptr<const inet::SignalPowerInd> signalPower = packet->getTag<inet::SignalPowerInd>();
+    const inet::Ptr<const inet::SnirInd> snir = packet->getTag<inet::SnirInd>();
+    const double receivedPowerDbm = 10 * std::log10(signalPower->getPower().get() / 0.001);
+    const double minimumSnirDb = 10 * std::log10(snir->getMinimumSnir());
+
+    module->emit(receivedPowerSignal, receivedPowerDbm);
+    module->emit(minimumSnirSignal, minimumSnirDb);
+}
+
+/**
  * Parses the configured semicolon-separated next-hop map.
  *
  * @param text A map such as "a=r1;b=a".
@@ -101,7 +121,7 @@ static std::map<std::string, std::string> parseRouteMap(const char *text) {
     std::stringstream stream(text);
     std::string entry;
     while (std::getline(stream, entry, ';')) {
-        const auto separator = entry.find('=');
+        const std::string::size_type separator = entry.find('=');
         if (separator == std::string::npos || separator == 0 || separator == entry.size() - 1)
             throw cRuntimeError("malformed routeMap entry: %s", entry.c_str());
         if (!routes.emplace(entry.substr(0, separator), entry.substr(separator + 1)).second)
@@ -117,10 +137,27 @@ static std::map<std::string, std::string> parseRouteMap(const char *text) {
  * @sideeffect Changes presentation metadata only.
  */
 static void updateFrameName(AcousticFrame *frame) {
-    const auto type = getAcousticMessageType(frame) == AcousticMessageType::STATUS ? "Status" : "Alert";
-    const auto name = std::string(type) + " " + frame->source + "#" + std::to_string(frame->sequence) + ": " +
-        frame->sender + "->" + frame->nextHop;
-    frame->setName(name.c_str());
+    // The payload type determines the first word in the animation label.
+    const AcousticMessageType messageType = getAcousticMessageType(frame);
+    std::string messageTypeName;
+    if (messageType == AcousticMessageType::STATUS)
+        messageTypeName = "Status";
+    else
+        messageTypeName = "Alert";
+
+    // Add the report identity and the current sender-to-next-hop step.
+    std::string frameName = messageTypeName;
+    frameName += " ";
+    frameName += frame->source;
+    frameName += "#";
+    frameName += std::to_string(frame->sequence);
+    frameName += ": ";
+    frameName += frame->sender;
+    frameName += "->";
+    frameName += frame->nextHop;
+
+    // OMNeT++ copies this name into the message for Qtenv animation.
+    frame->setName(frameName.c_str());
 }
 
 class BatteryAcousticApp : public cSimpleModule {
@@ -129,13 +166,13 @@ class BatteryAcousticApp : public cSimpleModule {
     int nextSequence = 0;
     bool alive = true;
     double packetErrorRate = 0;
-    long generated = 0, forwarded = 0, queued = 0, transmitted = 0, receiverPerDropped = 0, ignored = 0;
+    long generated = 0, forwarded = 0, transmitted = 0;
     std::deque<AcousticFrame *> transmitQueue;
     cMessage *statusTimer = nullptr, *slotTimer = nullptr, *expiryTimer = nullptr;
-    simsignal_t generatedSignal, forwardedSignal, statusGeneratedSignal, alertGeneratedSignal;
-    simsignal_t statusForwardedSignal, alertForwardedSignal, queuedSignal, transmittedSignal;
-    simsignal_t acousticDetectionsSignal;
-    simsignal_t receiverPerDroppedSignal, phyErrorDroppedSignal, ignoredSignal, expiredSignal;
+    simsignal_t statusGeneratedSignal, alertGeneratedSignal;
+    simsignal_t statusForwardedSignal, alertForwardedSignal, transmittedSignal;
+    simsignal_t receiverPerDroppedSignal, phyErrorDroppedSignal;
+    simsignal_t receivedPowerSignal, minimumSnirSignal;
 
     AcousticFrame *createFrame() {
         auto *frame = new AcousticFrame;
@@ -151,12 +188,10 @@ class BatteryAcousticApp : public cSimpleModule {
      *
      * @param frame The caller transfers ownership; this function neither sends
      *     nor duplicates it.
-     * @sideeffect Adds one queue item and emits framesQueued.
+     * @sideeffect Adds one queue item.
      */
     void queueFrame(AcousticFrame *frame) {
         transmitQueue.push_back(frame);
-        ++queued;
-        emit(queuedSignal, 1L);
     }
 
     /** Creates and queues the periodic typed battery status report. */
@@ -172,21 +207,20 @@ class BatteryAcousticApp : public cSimpleModule {
         updateFrameName(frame);
         queueFrame(frame);
         ++generated;
-        emit(generatedSignal, 1L);
     }
 
     /** Quantizes a positive listening-window result into one compact alert. */
     void generateDetectionAlert(const AcousticDetection *detection) {
         auto *frame = createFrame();
 
-        const double nodeX = getParentModule()->par("x").doubleValue();
-        const double nodeY = getParentModule()->par("y").doubleValue();
+        const double nodeXMetres = getParentModule()->par("x").doubleValue();
+        const double nodeYMetres = getParentModule()->par("y").doubleValue();
 
         auto payload = inet::makeShared<AcousticNodeAlert>();
         payload->setNodeId(id[0]);
         payload->setSentAtMs((long)std::llround(simTime().dbl() * 1000));
-        payload->setXMeters((int)std::lround(nodeX));
-        payload->setYMeters((int)std::lround(nodeY));
+        payload->setXMeters(static_cast<int>(std::lround(nodeXMetres)));
+        payload->setYMeters(static_cast<int>(std::lround(nodeYMetres)));
         payload->setBatteryTtlSec((int)std::floor(std::max(0.0, (par("batteryLifetime") - simTime()).dbl())));
         payload->setDetectionCount(1);
         payload->setMeanDetectionTimeMs((long)std::llround(detection->detectionTime.dbl() * 1000));
@@ -196,12 +230,10 @@ class BatteryAcousticApp : public cSimpleModule {
         payload->addTag<inet::CreationTimeTag>()->setCreationTime(simTime());
         frame->insertAtBack(payload);
 
-        emit(acousticDetectionsSignal, 1L);
         emit(alertGeneratedSignal, 1L);
         updateFrameName(frame);
         queueFrame(frame);
         ++generated;
-        emit(generatedSignal, 1L);
     }
 
     /**
@@ -216,7 +248,9 @@ class BatteryAcousticApp : public cSimpleModule {
             return;
         auto *frame = transmitQueue.front();
         transmitQueue.pop_front();
-        const double transmissionDuration = frame->getDataLength().get() / par("bitrate").doubleValue();
+        const double frameLengthBits = frame->getDataLength().get();
+        const double transmissionBitrate = par("bitrate").doubleValue();
+        const double transmissionDuration = frameLengthBits / transmissionBitrate;
         if (transmissionDuration > par("slotDuration").doubleValue())
             throw cRuntimeError("acoustic packet exceeds one TDMA slot at battery %s", id.c_str());
         // The scalar APSK radio preserves this packet protocol and adds its
@@ -236,30 +270,27 @@ class BatteryAcousticApp : public cSimpleModule {
      * @sideeffect Drops, deletes, ignores, or queues the received copy.
      */
     void receiveBroadcast(AcousticFrame *frame) {
+        recordReceptionQuality(this, frame, receivedPowerSignal, minimumSnirSignal);
         if (frame->hasBitError()) {
             emit(phyErrorDroppedSignal, 1L);
             delete frame;
             return;
         }
         if (packetErrorRate >= 1 || (packetErrorRate > 0 && uniform(0, 1) < packetErrorRate)) {
-            ++receiverPerDropped;
             emit(receiverPerDroppedSignal, 1L);
             delete frame;
             return;
         }
         if (!alive || frame->nextHop != id) {
-            ++ignored;
-            emit(ignoredSignal, 1L);
             delete frame;
             return;
         }
-        const auto type = getAcousticMessageType(frame);
+        const AcousticMessageType type = getAcousticMessageType(frame);
         frame->sender = id;
         frame->nextHop = nextHop;
         updateFrameName(frame);
         queueFrame(frame);
         ++forwarded;
-        emit(forwardedSignal, 1L);
         emit(type == AcousticMessageType::STATUS ? statusForwardedSignal : alertForwardedSignal, 1L);
     }
 
@@ -275,28 +306,27 @@ class BatteryAcousticApp : public cSimpleModule {
             throw cRuntimeError("unsupported battery index: %d", getParentModule()->getIndex());
         id.assign(1, 'a' + getParentModule()->getIndex());
         updateQtenvPosition(getParentModule(), getParentModule()->par("x").doubleValue(), getParentModule()->par("y").doubleValue());
-        const auto routes = parseRouteMap(par("routeMap"));
-        const auto route = routes.find(id);
+        const std::map<std::string, std::string> routes = parseRouteMap(par("routeMap"));
+        const std::map<std::string, std::string>::const_iterator route = routes.find(id);
         if (route == routes.end())
             throw cRuntimeError("routeMap is missing battery %s", id.c_str());
         nextHop = route->second;
         packetErrorRate = getUnderwaterPacketErrorRate(this);
-        if (par("bitrate").doubleValue() <= 0 || par("slotDuration").doubleValue() <= 0 || par("tdmaSlotCount").intValue() <= getParentModule()->getIndex())
+        const bool bitrateIsInvalid = par("bitrate").doubleValue() <= 0;
+        const bool slotDurationIsInvalid = par("slotDuration").doubleValue() <= 0;
+        const bool slotCountIsTooSmall = par("tdmaSlotCount").intValue() <= getParentModule()->getIndex();
+        if (bitrateIsInvalid || slotDurationIsInvalid || slotCountIsTooSmall)
             throw cRuntimeError("bitrate and slotDuration must be positive and tdmaSlotCount must cover every battery");
 
-        generatedSignal = registerSignal("framesGenerated");
-        forwardedSignal = registerSignal("framesForwarded");
-        queuedSignal = registerSignal("framesQueued");
         transmittedSignal = registerSignal("framesTransmitted");
         receiverPerDroppedSignal = registerSignal("framesReceiverPerDropped");
         phyErrorDroppedSignal = registerSignal("framesPhyErrorDropped");
-        ignoredSignal = registerSignal("framesIgnored");
-        expiredSignal = registerSignal("batteryExpired");
+        receivedPowerSignal = registerSignal("receivedSignalPowerDbm");
+        minimumSnirSignal = registerSignal("minimumSnirDb");
         statusGeneratedSignal = registerSignal("statusPacketsGenerated");
         alertGeneratedSignal = registerSignal("alertPacketsGenerated");
         statusForwardedSignal = registerSignal("statusPacketsForwarded");
         alertForwardedSignal = registerSignal("alertPacketsForwarded");
-        acousticDetectionsSignal = registerSignal("acousticDetections");
         statusTimer = new cMessage("statusPacketTimer");
         slotTimer = new cMessage("tdmaSlotTimer");
         expiryTimer = new cMessage("batteryExpiryTimer");
@@ -315,7 +345,6 @@ class BatteryAcousticApp : public cSimpleModule {
     void handleMessage(cMessage *message) override {
         if (message == expiryTimer) {
             alive = false;
-            emit(expiredSignal, 1L);
         }
         else if (message == statusTimer) {
             if (alive) {
@@ -329,13 +358,15 @@ class BatteryAcousticApp : public cSimpleModule {
             scheduleAt(simTime() + par("tdmaSlotCount").intValue() * par("slotDuration").doubleValue(), slotTimer);
         }
         else if (message->arrivedOn("detectionIn")) {
-            auto *detection = check_and_cast<AcousticDetection *>(message);
+            AcousticDetection *detection = check_and_cast<AcousticDetection *>(message);
             if (alive)
                 generateDetectionAlert(detection);
             delete detection;
         }
-        else
-            receiveBroadcast(check_and_cast<AcousticFrame *>(message));
+        else {
+            AcousticFrame *frame = check_and_cast<AcousticFrame *>(message);
+            receiveBroadcast(frame);
+        }
     }
 
     /**
@@ -356,15 +387,36 @@ class BatteryAcousticApp : public cSimpleModule {
     /**
      * Refreshes the battery's Qtenv label.
      *
+     * The label shows the battery ID, active/expired state, next hop, queued
+     * and transmitted frame counts, generated and forwarded counts, and depth.
      * @sideeffect Updates presentation text only; simulation state is unchanged.
      */
     void refreshDisplay() const override {
-        std::ostringstream text;
-        text << "Battery " << id << "\n" << (alive ? "active" : "expired") << " -> " << nextHop
-             << "\nqueue=" << transmitQueue.size() << " tx=" << transmitted
-             << "\ngen=" << generated << " fwd=" << forwarded
-             << "\nz=" << getParentModule()->par("z").doubleValue() << " m";
-        getDisplayString().setTagArg("t", 0, text.str().c_str());
+        // Build the label in display order so each value's purpose is visible.
+        std::string displayText = "Battery ";
+        displayText += id;
+        displayText += "\n";
+
+        if (alive)
+            displayText += "active";
+        else
+            displayText += "expired";
+
+        displayText += " -> "; // The node's configured next hop follows its state.
+        displayText += nextHop;
+        displayText += "\nqueue="; // Pending frames and total transmissions.
+        displayText += std::to_string(transmitQueue.size());
+        displayText += " tx=";
+        displayText += std::to_string(transmitted);
+        displayText += "\ngen="; // Reports created and forwarded by this battery.
+        displayText += std::to_string(generated);
+        displayText += " fwd=";
+        displayText += std::to_string(forwarded);
+        displayText += "\nz="; // Physical depth, in metres.
+        displayText += std::to_string(getParentModule()->par("z").doubleValue());
+        displayText += " m";
+
+        getDisplayString().setTagArg("t", 0, displayText.c_str());
     }
 };
 Define_Module(BatteryAcousticApp);
@@ -373,9 +425,10 @@ class AcousticGatewayApp : public cSimpleModule {
   private:
     inet::UdpSocket socket;
     double packetErrorRate = 0;
-    long received = 0, forwarded = 0, ignored = 0, receiverPerDropped = 0;
-    simsignal_t receivedSignal, forwardedSignal, ignoredSignal, receiverPerDroppedSignal, phyErrorDroppedSignal;
+    long received = 0, forwarded = 0;
+    simsignal_t receiverPerDroppedSignal, phyErrorDroppedSignal;
     simsignal_t statusReceivedSignal, alertReceivedSignal, statusForwardedSignal, alertForwardedSignal;
+    simsignal_t receivedPowerSignal, minimumSnirSignal;
 
   protected:
     /** Returns INET's staged-initialization count required by the UDP socket. */
@@ -397,11 +450,10 @@ class AcousticGatewayApp : public cSimpleModule {
             return;
         socket.setOutputGate(gate("socketOut"));
         socket.bind(-1);
-        receivedSignal = registerSignal("framesReceived");
-        forwardedSignal = registerSignal("framesForwarded");
-        ignoredSignal = registerSignal("framesIgnored");
         receiverPerDroppedSignal = registerSignal("framesReceiverPerDropped");
         phyErrorDroppedSignal = registerSignal("framesPhyErrorDropped");
+        receivedPowerSignal = registerSignal("receivedSignalPowerDbm");
+        minimumSnirSignal = registerSignal("minimumSnirDb");
         statusReceivedSignal = registerSignal("statusPacketsReceived");
         alertReceivedSignal = registerSignal("alertPacketsReceived");
         statusForwardedSignal = registerSignal("statusPacketsForwarded");
@@ -420,35 +472,32 @@ class AcousticGatewayApp : public cSimpleModule {
             socket.processMessage(message);
             return;
         }
-        auto *frame = check_and_cast<AcousticFrame *>(message);
+        AcousticFrame *frame = check_and_cast<AcousticFrame *>(message);
+        recordReceptionQuality(this, frame, receivedPowerSignal, minimumSnirSignal);
         if (frame->hasBitError()) {
             emit(phyErrorDroppedSignal, 1L);
             delete frame;
             return;
         }
         if (packetErrorRate >= 1 || (packetErrorRate > 0 && uniform(0, 1) < packetErrorRate)) {
-            ++receiverPerDropped;
             emit(receiverPerDroppedSignal, 1L);
             delete frame;
             return;
         }
         if (frame->nextHop != getParentModule()->getName()) {
-            ++ignored;
-            emit(ignoredSignal, 1L);
             delete frame;
             return;
         }
         ++received;
-        emit(receivedSignal, 1L);
-        const auto type = getAcousticMessageType(frame);
-        const auto isStatus = type == AcousticMessageType::STATUS;
+        const AcousticMessageType type = getAcousticMessageType(frame);
+        const bool isStatus = type == AcousticMessageType::STATUS;
         emit(isStatus ? statusReceivedSignal : alertReceivedSignal, 1L);
-        const auto name = std::string(isStatus ? "Status-" : "Alert-") + frame->source + "#" + std::to_string(frame->sequence);
-        auto *packet = new inet::Packet(name.c_str());
+        const std::string udpPacketName = std::string(isStatus ? "Status-" : "Alert-")
+                + frame->source + "#" + std::to_string(frame->sequence);
+        inet::Packet *packet = new inet::Packet(udpPacketName.c_str());
         packet->insertAtBack(frame->peekData());
         socket.sendTo(packet, inet::L3AddressResolver().resolve(par("destination")), par("destPort"));
         ++forwarded;
-        emit(forwardedSignal, 1L);
         emit(isStatus ? statusForwardedSignal : alertForwardedSignal, 1L);
         delete frame;
     }
@@ -456,13 +505,21 @@ class AcousticGatewayApp : public cSimpleModule {
     /**
      * Refreshes the gateway's Qtenv label.
      *
+     * The label shows how many acoustic frames were accepted, how many UDP
+     * packets were forwarded, and the gateway's physical depth in metres.
      * @sideeffect Updates presentation text only; simulation state is unchanged.
      */
     void refreshDisplay() const override {
-        std::ostringstream text;
-        text << "Acoustic gateway\nrx=" << received << " udp=" << forwarded << "\nignored=" << ignored
-             << "\nz=" << getParentModule()->par("acousticZ").doubleValue() << " m";
-        getDisplayString().setTagArg("t", 0, text.str().c_str());
+        // These values describe gateway activity; they do not affect packet handling.
+        std::string displayText = "Acoustic gateway\nrx=";
+        displayText += std::to_string(received);
+        displayText += " udp=";
+        displayText += std::to_string(forwarded);
+        displayText += "\nz=";
+        displayText += std::to_string(getParentModule()->par("acousticZ").doubleValue());
+        displayText += " m";
+
+        getDisplayString().setTagArg("t", 0, displayText.c_str());
     }
 };
 Define_Module(AcousticGatewayApp);
