@@ -808,3 +808,26 @@ completed work, and verification or remaining validation.
 - Request: Implement the AntiSubmarine mobile-reporting baseline, share the acoustic medium configuration with HarbourProtection, preserve the renamed layout, and use ALOHA access.
 - Completed: Added the AntiSubmarine network, app, circular-bounce mobility, and shared top-level acoustic INI; documented the scenario, metrics, equipment-profile assumptions, and run commands; added an AntiSubmarine Qtenv launch example; fixed stop-time queue recording.
 - Verification / pending: Built with OMNeT++ 6.4.0 / INET 4.6.0 and `libINET_dbg`; AntiSubmarine 120-second smoke and three-day run completed at seed streams 12345/12346, run 0; HarbourClear 30-second shared-medium smoke completed; Qtenv loaded model/assets before timeout but visual inspection is pending. Full run generated 64,811 reports, received 1,189 at collection (1.83%), mean delivered delay 178.73 s, and ended with 1,682 mobile reports queued. `git diff --check` passed. Docker was not exercised.
+
+## 2026-11-07T11:43:00-05:00
+- Model: GPT-6
+- Request: Fix the Docker build failure caused by the OMNeT++ 6.4.0 base image tag not resolving in the user's registry.
+- Completed: Replaced the unavailable GHCR `FROM` reference in `Dockerfile` with Ubuntu 24.04, downloaded the official OMNeT++ 6.4.0 core release with SHA-256 verification, built its Cmdenv-only toolchain, then built INET 4.6.0 and the project. Updated `scripts/run-docker.sh` to activate the image's OMNeT++ environment and revised `docs/RUNNING.md` to describe the pinned archive approach.
+- Verification / pending: Official 6.4.0 release page confirms the core archive and checksum; the OMNeT++ 6.4.0 installer supports Ubuntu 24.04 and no-GUI installation. `bash -n scripts/run-docker.sh` and `git diff --check` passed. Docker is unavailable in this environment, so the revised image build and run remain unverified and must be tested on the user's Linux host.
+## 2026-11-07T11:47:41-05:00
+- Model: GPT-6
+- Request: Simplify AntiSubmarine code, match the existing Javadoc comment style, and explain how to launch the scenario in Qtenv and select simulations in Docker.
+- Completed: Split report routing/transmission/receive handling into documented methods in `src/underwaterharbor/acoustic/AntiSubmarineApp.cc`; split circular movement into documented boundary, reflection, and movement helpers in `src/underwaterharbor/mobility/CircularBounceMobility.cc`; documented Qtenv selection and Docker scenario/config arguments in `docs/RUNNING.md`; refreshed final scenario verification details in `docs/ANTISUBMARINE_SCENARIO.md`.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build passed. AntiSubmarine 120-second smoke and three-day run completed (3,574,403 events; 64,811 generated; 1,189 collection deliveries; 178.73 s mean delay; 1,682 queued at stop). Qtenv loaded the model and images before the 20-second timeout; live visual inspection is pending. Docker CLI is unavailable, so the wrapper's runtime selection was documented but not executed. `git diff --check` pending final review.
+
+## 2026-11-07T11:56:33-05:00
+- Model: GPT-6
+- Request: Correct the verification details for the simplified AntiSubmarine implementation.
+- Completed: Reran the final boundary-handling code through a 120-second smoke, a three-day Cmdenv run, and a 20-second Qtenv startup; updated the scenario record with the final result directory and runtime.
+- Verification / pending: Build and runs passed with OMNeT++ 6.4.0 / INET 4.6.0. The full run ended at 259,200 s after 3,574,403 events; it received 1,189 of 64,811 generated reports (1.83%), with 178.73 s mean delay and 1,682 queued at stop. Qtenv loaded NED and image assets before the expected timeout; visual inspection is pending. `git diff --check` and `bash -n scripts/run-docker.sh` passed. Docker remains untested because the Docker CLI is unavailable.
+
+## 2026-11-07T14:27:01-05:00
+- Model: GPT-6
+- Request: Verify the Qtenv command that the user will run from the project documentation.
+- Completed: Started AntiSubmarine using the standard `src/omnetpp` executable and confirmed the NED files and image assets load; updated the verification note to record the timeout result.
+- Verification / pending: Qtenv startup completed, then the 20-second timeout stopped the process with status 124 and undisposed-message warnings from forced shutdown. Interactive visual inspection remains pending. Docker cannot be run here because the CLI is unavailable.

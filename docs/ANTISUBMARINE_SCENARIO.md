@@ -117,11 +117,11 @@ baseline only and are not an estimate of real-world system reliability.
 - Build command:
   `opp_env run inet-4.6.0 -c 'cd src && make MODE=debug TARGET_DIR=/tmp TARGET_NAME=omnetpp_antisubmarine_dbg2 LIBS="-L../../inet-4.6.0/src -lINET_dbg" -j2'`.
 - Full-run command (from the repository root):
-  `opp_env run inet-4.6.0 -c 'cd simulations && LD_LIBRARY_PATH=/home/opp_env/default_workspace/workspace/inet-4.6.0/src:$LD_LIBRARY_PATH ../out/clang-debug/src/omnetpp_antisubmarine_dbg2 -u Cmdenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineMobileReporting -r 0 --result-dir=/tmp/antisubmarine-3day'`.
+  `opp_env run inet-4.6.0 -c 'cd simulations && LD_LIBRARY_PATH=/home/opp_env/default_workspace/workspace/inet-4.6.0/src:$LD_LIBRARY_PATH ../out/clang-debug/src/omnetpp_antisubmarine_dbg2 -u Cmdenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineMobileReporting -r 0 --result-dir=/tmp/antisubmarine-simple-final'`.
 - Cmdenv smoke: `AntiSubmarineMobileReporting`, run 0, seed streams 12345 and
   12346, stop override 120 s; model initialized and completed.
 - Full baseline: `AntiSubmarineMobileReporting`, run 0, seeds 12345/12346,
-  warm-up 0, configured 259,200 s. It completed 3,574,403 events in 110.1 s
+  warm-up 0, configured 259,200 s. It completed 3,574,403 events in 201.0 s
   wall time and peaked at approximately 1.26 GiB RSS. It recorded the expected
   generated counts (64,811 total), 2,812 relay receipts/forwards, and 1,189
   collection-point receipts (1.83% delivery ratio). Mean delay among delivered
@@ -133,10 +133,12 @@ baseline only and are not an estimate of real-world system reliability.
   top-level shared INI and completed.
 - Qtenv: the `AntiSubmarineMobileReporting` model and image assets loaded. The
   process was stopped after 20 seconds; visual positions and interactive GUI
-  behavior were not inspected. Launch command:
-  `opp_env run inet-4.6.0 -c 'cd simulations && LD_LIBRARY_PATH=/home/opp_env/default_workspace/workspace/inet-4.6.0/src:$LD_LIBRARY_PATH ../out/clang-debug/src/omnetpp_antisubmarine_dbg2 -u Qtenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineMobileReporting -r 0'`.
-- Raw files and logs are under `/tmp/antisubmarine-3day`,
-  `/tmp/antisubmarine-settled-smoke`, `/tmp/antisubmarine-qtenv`, and
+  behavior were not inspected. The forced timeout returned status 124 and
+  printed undisposed-message warnings because Qtenv was stopped before normal
+  shutdown. Startup command using the standard project executable:
+  `opp_env run inet-4.6.0 -c 'cd simulations && timeout 20s ../src/omnetpp -u Qtenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineMobileReporting -r 0 --result-dir=/tmp/antisubmarine-user-qtenv'`.
+- Raw files and logs are under `/tmp/antisubmarine-simple-final`,
+  `/tmp/antisubmarine-simple-smoke2`, `/tmp/antisubmarine-user-qtenv`, and
   `/tmp/harbour-shared-medium-smoke`. They are not committed.
 - The first rebuilt temporary executable linked release `libINET.so` and
   aborted in OMNeT++ unit-conversion initialization. Relinking against the

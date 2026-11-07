@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cmath>
 #include <deque>
 #include <string>
@@ -14,7 +13,9 @@ using namespace omnetpp;
 
 namespace underwaterharbor::acoustic {
 
-class AntiSubmarineFrame : public inet::Packet {
+/** A report that keeps its identity while it moves between acoustic nodes. */
+class AntiSubmarineFrame : public inet::Packet
+{
   public:
     std::string sourceId;
     std::string senderPath;
@@ -22,24 +23,32 @@ class AntiSubmarineFrame : public inet::Packet {
     int sequence = 0;
     int payloadBytes = 0;
     simtime_t createdAt;
-    bool routeAttempted = false;
+    bool waitingForRoute = false;
 
+    /** Creates an empty report packet. */
     explicit AntiSubmarineFrame(const char *name = nullptr) : inet::Packet(name) {}
+
+    /** Copies the packet and its routing information. */
     AntiSubmarineFrame(const AntiSubmarineFrame& other) : inet::Packet(other),
         sourceId(other.sourceId), senderPath(other.senderPath), nextHopPath(other.nextHopPath),
         sequence(other.sequence), payloadBytes(other.payloadBytes), createdAt(other.createdAt),
-        routeAttempted(other.routeAttempted) {}
+        waitingForRoute(other.waitingForRoute) {}
+
+    /** Returns a copy for OMNeT++ message duplication. */
     AntiSubmarineFrame *dup() const override { return new AntiSubmarineFrame(*this); }
 };
 
-class AntiSubmarineApp : public cSimpleModule {
+/** Generates, routes, and counts the reports for one AntiSubmarine node. */
+class AntiSubmarineApp : public cSimpleModule
+{
   private:
     std::string role;
     std::string nodeId;
     double packetErrorRate = 0;
     int nextSequence = 0;
     bool transmitterBusy = false;
-    std::deque<AntiSubmarineFrame *> transmitQueue;
+    bool routeRetryRequested = false;
+    std::deque<AntiSubmarineFrame *> pendingReports;
     cMessage *statusTimer = nullptr;
     cMessage *fastTimer = nullptr;
     cMessage *transmitTimer = nullptr;
@@ -55,118 +64,151 @@ class AntiSubmarineApp : public cSimpleModule {
     long relayForwarded = 0;
     long collectorReceived = 0;
 
-    cModule *network() const { return getParentModule()->getParentModule(); }
-
-    inet::IMobility *mobilityOf(cModule *node) const {
-        cModule *mobilityModule = node == nullptr ? nullptr : node->getSubmodule("mobility");
-        if (mobilityModule == nullptr)
-            throw cRuntimeError("AntiSubmarine node is missing mobility: %s", node == nullptr ? "<null>" : node->getFullPath().c_str());
-        return check_and_cast<inet::IMobility *>(mobilityModule);
+    /** Returns the top-level AntiSubmarine network. */
+    cModule *getNetwork() const
+    {
+        return getParentModule()->getParentModule();
     }
 
-    double distance(cModule *first, cModule *second) const {
-        return mobilityOf(first)->getCurrentPosition().distance(mobilityOf(second)->getCurrentPosition());
+    /** Returns a node's current three-dimensional position. */
+    inet::Coord positionOf(cModule *node) const
+    {
+        cModule *mobility = node == nullptr ? nullptr : node->getSubmodule("mobility");
+        if (mobility == nullptr)
+            throw cRuntimeError("AntiSubmarine node is missing its mobility module");
+        return check_and_cast<inet::IMobility *>(mobility)->getCurrentPosition();
     }
 
-    double mediumPacketErrorRate() const {
-        cModule *medium = network()->getSubmodule("radioMedium");
+    /** Returns the three-dimensional distance between two nodes, in metres. */
+    double distanceBetween(cModule *first, cModule *second) const
+    {
+        return positionOf(first).distance(positionOf(second));
+    }
+
+    /** Reads and checks the packet-error probability configured on the medium. */
+    double readPacketErrorRate() const
+    {
+        cModule *medium = getNetwork()->getSubmodule("radioMedium");
         if (medium == nullptr || !medium->hasPar("packetErrorRate"))
-            throw cRuntimeError("AntiSubmarine shared radio medium has no packetErrorRate parameter");
-        const double value = medium->par("packetErrorRate").doubleValue();
-        if (!std::isfinite(value) || value < 0 || value > 1)
-            throw cRuntimeError("UnderwaterRadioMedium.packetErrorRate must be in [0, 1]");
-        return value;
+            throw cRuntimeError("UnderwaterRadioMedium must define packetErrorRate");
+
+        double errorRate = medium->par("packetErrorRate").doubleValue();
+        if (!std::isfinite(errorRate) || errorRate < 0 || errorRate > 1)
+            throw cRuntimeError("packetErrorRate must be between 0 and 1");
+        return errorRate;
     }
 
-    std::string chooseMobileNextHop() const {
-        cModule *root = network();
-        cModule *relay = root->getSubmodule("relay");
+    /** Chooses the in-range mobile node that is nearest to the relay. */
+    cModule *findMobileNextHop() const
+    {
+        cModule *network = getNetwork();
         cModule *self = getParentModule();
-        const double currentRelayDistance = distance(self, relay);
-        const double range = par("linkRange").doubleValue();
-        cModule *best = nullptr;
-        double bestRelayDistance = currentRelayDistance;
+        cModule *relay = network->getSubmodule("relay");
+        double selfToRelay = distanceBetween(self, relay);
+        double linkRange = par("linkRange").doubleValue();
 
-        const int nodeCount = root->getSubmoduleVectorSize("mobile");
+        // The relay is always the best-progress next hop when it is in range.
+        if (selfToRelay <= linkRange)
+            return relay;
+
+        cModule *bestNode = nullptr;
+        double bestDistanceToRelay = selfToRelay;
+        int nodeCount = network->getSubmoduleVectorSize("mobile");
         for (int i = 0; i < nodeCount; ++i) {
-            cModule *candidate = root->getSubmodule("mobile", i);
+            cModule *candidate = network->getSubmodule("mobile", i);
             if (candidate == self)
                 continue;
-            const double hopDistance = distance(self, candidate);
-            if (hopDistance > range)
+            if (distanceBetween(self, candidate) > linkRange)
                 continue;
-            const double candidateRelayDistance = distance(candidate, relay);
-            if (candidateRelayDistance >= currentRelayDistance - 1e-6)
+
+            double candidateToRelay = distanceBetween(candidate, relay);
+            if (candidateToRelay >= selfToRelay)
                 continue;
-            if (best == nullptr || candidateRelayDistance < bestRelayDistance - 1e-6 ||
-                    (std::abs(candidateRelayDistance - bestRelayDistance) <= 1e-6 &&
-                    std::string(candidate->getFullPath()) < std::string(best->getFullPath()))) {
-                best = candidate;
-                bestRelayDistance = candidateRelayDistance;
+
+            if (bestNode == nullptr || candidateToRelay < bestDistanceToRelay) {
+                bestNode = candidate;
+                bestDistanceToRelay = candidateToRelay;
             }
         }
-
-        const double relayHopDistance = distance(self, relay);
-        if (relayHopDistance <= range && (best == nullptr || bestRelayDistance > 0))
-            best = relay;
-        return best == nullptr ? std::string() : best->getFullPath();
+        return bestNode;
     }
 
-    std::string nextHop() const {
+    /** Returns the next relay or collection-point hop, or nullptr if out of range. */
+    cModule *findNextHop() const
+    {
         if (role == "mobile")
-            return chooseMobileNextHop();
+            return findMobileNextHop();
+
         if (role == "relay") {
-            cModule *collector = network()->getSubmodule("collectionPoint");
-            if (distance(getParentModule(), collector) <= par("linkRange").doubleValue())
-                return collector->getFullPath();
+            cModule *collector = getNetwork()->getSubmodule("collectionPoint");
+            if (distanceBetween(getParentModule(), collector) <= par("linkRange").doubleValue())
+                return collector;
         }
-        return std::string();
+        return nullptr;
     }
 
-    void queue(AntiSubmarineFrame *frame, bool retryPreviouslyUnroutable = false) {
-        transmitQueue.push_back(frame);
-        tryTransmit(retryPreviouslyUnroutable);
+    /** Adds a report to the FIFO and attempts to send its head. */
+    void queueReport(AntiSubmarineFrame *frame, bool newLocalReport = false)
+    {
+        pendingReports.push_back(frame);
+        if (newLocalReport)
+            routeRetryRequested = true;
+        tryTransmit();
     }
 
-    void tryTransmit(bool retryPreviouslyUnroutable = false) {
-        if (transmitterBusy || transmitQueue.empty() || role == "collector")
+    /** Sends the queue head when the radio and a route are available. */
+    void tryTransmit()
+    {
+        if (transmitterBusy || pendingReports.empty() || role == "collector")
             return;
-        if (transmitQueue.front()->routeAttempted && !retryPreviouslyUnroutable)
+
+        AntiSubmarineFrame *frame = pendingReports.front();
+        if (frame->waitingForRoute && !routeRetryRequested)
             return;
-        const std::string destination = nextHop();
-        if (destination.empty()) {
-            transmitQueue.front()->routeAttempted = true;
-            return; // Retain this FIFO queue until a new report triggers another attempt.
+        routeRetryRequested = false;
+
+        cModule *nextHop = findNextHop();
+        if (nextHop == nullptr) {
+            frame->waitingForRoute = true;
+            return;
         }
 
-        AntiSubmarineFrame *frame = transmitQueue.front();
-        transmitQueue.pop_front();
+        pendingReports.pop_front();
         frame->senderPath = getParentModule()->getFullPath();
-        frame->nextHopPath = destination;
-        frame->routeAttempted = false; // Retry state belongs to one hop, not to the report end to end.
-        const std::string kind = frame->payloadBytes == 60 ? "Status60" : "Status180";
-        const std::string packetName = kind + "-" + frame->sourceId + "#" + std::to_string(frame->sequence) +
-                ": " + frame->senderPath + "->" + frame->nextHopPath;
+        frame->nextHopPath = nextHop->getFullPath();
+        frame->waitingForRoute = false;
+        sendFrame(frame);
+    }
+
+    /** Names and sends one frame, then holds the local radio for its airtime. */
+    void sendFrame(AntiSubmarineFrame *frame)
+    {
+        std::string reportType = frame->payloadBytes == 60 ? "Status60" : "Status180";
+        std::string packetName = reportType + "-" + frame->sourceId + "#" +
+                std::to_string(frame->sequence) + ": " + frame->senderPath + "->" + frame->nextHopPath;
         frame->setName(packetName.c_str());
+        frame->addTagIfAbsent<inet::PacketProtocolTag>()->setProtocol(&inet::Protocol::unknown);
 
         constexpr double radioHeaderBits = 8;
-        const double txDuration = (frame->payloadBytes * 8.0 + radioHeaderBits) /
-                par("bitrate").doubleValue();
-        if (!std::isfinite(txDuration) || txDuration <= 0) {
+        double bits = frame->payloadBytes * 8.0 + radioHeaderBits;
+        double transmitSeconds = bits / par("bitrate").doubleValue();
+        if (!std::isfinite(transmitSeconds) || transmitSeconds <= 0) {
             delete frame;
-            throw cRuntimeError("AntiSubmarine report transmission duration is invalid");
+            throw cRuntimeError("report transmission duration must be positive");
         }
+
         transmitterBusy = true;
-        frame->addTagIfAbsent<inet::PacketProtocolTag>()->setProtocol(&inet::Protocol::unknown);
-        send(frame, "out"); // Pure ALOHA: no carrier sensing or reservation.
+        send(frame, "out"); // Pure ALOHA: send immediately, without carrier sensing.
         if (role == "relay") {
             ++relayForwarded;
             emit(relayForwardedSignal, 1L);
         }
-        scheduleAt(simTime() + txDuration, transmitTimer);
+        scheduleAt(simTime() + transmitSeconds, transmitTimer);
     }
 
-    void generateReport(int payloadBytes, simsignal_t generatedSignal) {
+    /** Creates one status report and places it in the transmit queue. */
+    void generateReport(int payloadBytes, simsignal_t generatedSignal)
+    {
         auto *frame = new AntiSubmarineFrame;
         frame->sourceId = nodeId;
         frame->sequence = nextSequence++;
@@ -179,23 +221,36 @@ class AntiSubmarineApp : public cSimpleModule {
         payload->setChunkLength(inet::b(payloadBytes * 8));
         payload->addTag<inet::CreationTimeTag>()->setCreationTime(simTime());
         frame->insertAtBack(payload);
+
         emit(generatedSignal, 1L);
-        queue(frame, true); // A newly generated report is the queue's retry trigger.
+        queueReport(frame, true);
     }
 
-    void handleReceived(AntiSubmarineFrame *frame) {
+    /** Returns false and deletes the frame when the receiver detects an error. */
+    bool frameHasNoErrors(AntiSubmarineFrame *frame)
+    {
         if (frame->hasBitError()) {
             emit(phyErrorDropSignal, 1L);
             delete frame;
-            return;
+            return false;
         }
+
         if (packetErrorRate >= 1 || (packetErrorRate > 0 && uniform(0, 1) < packetErrorRate)) {
             emit(receiverPerDropSignal, 1L);
             delete frame;
-            return;
+            return false;
         }
+        return true;
+    }
+
+    /** Delivers a report, forwards it, or queues it for the next hop. */
+    void handleReceivedFrame(AntiSubmarineFrame *frame)
+    {
+        if (!frameHasNoErrors(frame))
+            return;
+
         if (frame->nextHopPath != getParentModule()->getFullPath()) {
-            delete frame; // Every in-range receiver copy gets its own PER decision.
+            delete frame;
             return;
         }
 
@@ -205,27 +260,26 @@ class AntiSubmarineApp : public cSimpleModule {
             emit(endToEndDelaySignal, simTime() - frame->createdAt);
             delete frame;
         }
-        else if (role == "relay") {
-            ++relayReceived;
-            emit(relayReceivedSignal, 1L);
-            frame->senderPath = getParentModule()->getFullPath();
-            queue(frame);
-        }
         else {
-            queue(frame);
+            if (role == "relay") {
+                ++relayReceived;
+                emit(relayReceivedSignal, 1L);
+            }
+            queueReport(frame);
         }
     }
 
-  protected:
-    void initialize() override {
+    /** Registers report metrics and starts this mobile node's report timers. */
+    void initialize() override
+    {
         role = par("role").stdstringValue();
         nodeId = par("nodeId").stdstringValue();
         if (role != "mobile" && role != "relay" && role != "collector")
-            throw cRuntimeError("invalid AntiSubmarine app role '%s'", role.c_str());
+            throw cRuntimeError("role must be mobile, relay, or collector");
         if (role == "mobile" && nodeId.empty())
-            throw cRuntimeError("mobile AntiSubmarine nodes require a nodeId");
+            throw cRuntimeError("mobile nodes require a nodeId");
 
-        packetErrorRate = mediumPacketErrorRate();
+        packetErrorRate = readPacketErrorRate();
         status60GeneratedSignal = registerSignal("status60PacketsGenerated");
         status180GeneratedSignal = registerSignal("status180PacketsGenerated");
         relayReceivedSignal = registerSignal("reportsReceivedAtRelay");
@@ -234,22 +288,25 @@ class AntiSubmarineApp : public cSimpleModule {
         endToEndDelaySignal = registerSignal("endToEndDelay");
         receiverPerDropSignal = registerSignal("receiverPerDrops");
         phyErrorDropSignal = registerSignal("phyErrorDrops");
+
         statusTimer = new cMessage("statusReportTimer");
         fastTimer = new cMessage("fastReportTimer");
-        transmitTimer = new cMessage("alohaTransmitCompleteTimer");
+        transmitTimer = new cMessage("transmitCompleteTimer");
+        if (role != "mobile")
+            return;
 
-        if (role == "mobile") {
-            const double statusInterval = par("statusReportInterval").doubleValue();
-            const double fastInterval = par("fastReportInterval").doubleValue();
-            if (statusInterval <= 0 || (fastInterval < 0) || (fastInterval > 0 && par("fastPayloadBytes").intValue() <= 0))
-                throw cRuntimeError("mobile report intervals and payload sizes must be positive");
-            scheduleAt(simTime(), statusTimer);
-            if (fastInterval > 0)
-                scheduleAt(simTime(), fastTimer);
-        }
+        double statusInterval = par("statusReportInterval").doubleValue();
+        double fastInterval = par("fastReportInterval").doubleValue();
+        if (statusInterval <= 0 || fastInterval < 0)
+            throw cRuntimeError("report intervals must be positive (or zero to disable fast reports)");
+        scheduleAt(simTime(), statusTimer);
+        if (fastInterval > 0)
+            scheduleAt(simTime(), fastTimer);
     }
 
-    void handleMessage(cMessage *message) override {
+    /** Handles report timers, radio completion, and received frames. */
+    void handleMessage(cMessage *message) override
+    {
         if (message == statusTimer) {
             generateReport(60, status60GeneratedSignal);
             scheduleAt(simTime() + par("statusReportInterval"), statusTimer);
@@ -263,20 +320,23 @@ class AntiSubmarineApp : public cSimpleModule {
             tryTransmit();
         }
         else {
-            handleReceived(check_and_cast<AntiSubmarineFrame *>(message));
+            handleReceivedFrame(check_and_cast<AntiSubmarineFrame *>(message));
         }
     }
 
-    void finish() override {
+    /** Records final counters and deletes reports left in the queue. */
+    void finish() override
+    {
         cancelAndDelete(statusTimer);
         cancelAndDelete(fastTimer);
         cancelAndDelete(transmitTimer);
         if (role == "mobile" || role == "relay")
-            recordScalar("reportsStillQueuedAtStop", static_cast<long>(transmitQueue.size()));
-        while (!transmitQueue.empty()) {
-            delete transmitQueue.front();
-            transmitQueue.pop_front();
-        }
+            recordScalar("reportsStillQueuedAtStop", static_cast<long>(pendingReports.size()));
+
+        for (AntiSubmarineFrame *frame : pendingReports)
+            delete frame;
+        pendingReports.clear();
+
         if (role == "relay") {
             recordScalar("relayReportsReceived", relayReceived);
             recordScalar("relayReportsForwarded", relayForwarded);

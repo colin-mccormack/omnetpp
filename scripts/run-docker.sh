@@ -40,6 +40,7 @@ docker run --rm \
   -v "$result_dir:/results" \
   harbour-protection:6.4.0 bash -lc '
     set -e
+    source /opt/omnetpp/setenv
     cd /workspace/omnetpp/simulations
     ../src/omnetpp -u Cmdenv -n .:../src:/opt/inet-4.6.0/src \
       -f "$SIM_INI" -c "$SIM_CONFIG" -r "$SIM_RUN" \
