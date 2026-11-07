@@ -23,8 +23,10 @@ Makefile
 *.exe
 
 # Simulation outputs, logs, event traces, and temporary run state
-results/
-simulations/results/
+Results/
+**/Results/
+**/results/
+simulations/Results/
 *.sca
 *.vec
 *.vci

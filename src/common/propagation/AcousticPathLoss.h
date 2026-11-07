@@ -1,12 +1,12 @@
-#ifndef __UNDERWATERHARBOR_ACOUSTICPATHLOSS_H
-#define __UNDERWATERHARBOR_ACOUSTICPATHLOSS_H
+#ifndef __COMMON_PROPAGATION_ACOUSTICPATHLOSS_H
+#define __COMMON_PROPAGATION_ACOUSTICPATHLOSS_H
 
 #include <array>
 #include <map>
 
 #include "inet/physicallayer/wireless/common/base/packetlevel/PathLossBase.h"
 
-namespace underwaterharbor {
+namespace acousticcommon {
 namespace propagation {
 
 /**

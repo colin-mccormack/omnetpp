@@ -10,7 +10,7 @@
 #include "inet/physicallayer/wireless/common/contract/packetlevel/ITransmission.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
 
-namespace underwaterharbor {
+namespace acousticcommon {
 namespace propagation {
 
 Define_Module(AcousticPathLoss);

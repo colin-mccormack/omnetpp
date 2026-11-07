@@ -12,43 +12,65 @@ WSL terminal, go to the project and start the pinned environment:
 
 ```sh
 cd ~/default_workspace/workspace/omnetpp
-opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp -u Qtenv -n .:../src:../../inet-4.6.0/src -f HarborProtection/omnetpp.ini -c AcousticBattery -r 0'
+mkdir -p simulations/Results/HarbourProtection/HarbourClear-Run0
+opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp -u Qtenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c HarbourClear -r 0 --result-dir=Results/HarbourProtection/HarbourClear-Run0'
 ```
 
 Choose a different named configuration after `-c` to run another experiment.
-Qtenv is interactive; use the Run and Stop controls in its window. To keep
-results in a known place, create a directory first and add, for example,
-`--result-dir=HarborProtection/results/wsl/AcousticBattery-run0` to the command
-after `-r 0`.
+Qtenv is interactive; use the Run and Stop controls in its window. Results are
+written to `simulations/Results/HarbourProtection/HarbourClear-Run0/`.
+Use the matching `<Config>-Run<run>` directory for other runs.
+
+For the AntiSubmarine baseline in Qtenv, select its INI and configuration:
+
+```sh
+opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp -u Qtenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineMobileReporting -r 0 --result-dir=Results/AntiSubmarine/AntiSubmarineMobileReporting-Run0'
+```
+
+This scenario uses the same shared acoustic medium settings as HarbourProtection
+through `simulations/omnetpp.ini`; the scenario INI supplies its own 30% packet
+error probability and mobile topology/workload.
 
 ## Docker Cmdenv
 
-Docker uses the official OMNeT++ 6.4.0 command-line image and builds INET 4.6.0
-into it. Build the image from the project root once:
+The image contains the official OMNeT++ 6.4.0 command-line distribution, INET
+4.6.0, and a release build of the project source. Build it from the project
+root:
 
 ```sh
-docker build -t harbor-protection:6.4.0 .
+docker build -t harbour-protection:6.4.0 .
 ```
 
-Then build the project and run a configuration in Cmdenv. This example uses
-`AcousticBattery`, run 0, and writes the log, scalar file, and vector file to a
-host directory:
+Run a configuration in Cmdenv. This example uses `HarbourClear`, run 0:
 
 ```sh
-./scripts/run-docker.sh AcousticBattery 0
+./scripts/run-docker.sh HarbourProtection/omnetpp.ini HarbourClear 0
 ```
 
-Pass a different configuration name and run number to run another case. The
-configuration file declares the seed (`seed-0-mt = 12345` in the current
-baseline); keep the INI file, configuration name, and run number the same when
-comparing WSL and Docker.
+Pass an INI file relative to `simulations`, a configuration name, and a run
+number to run another case. For the mobile scenario, use:
+
+```sh
+./scripts/run-docker.sh AntiSubmarine/omnetpp.ini AntiSubmarineMobileReporting 0
+```
+
+The Harbour configuration declares seed `12345`; the mobile configuration
+declares seeds `12345` and `12346`. Keep the INI file, configuration name, and
+run number the same when comparing WSL and Docker.
+
+Rebuild the image after changing C++, NED, MSG, or INI files. The image then
+contains that source snapshot, so a run does not depend on the host's OMNeT++
+or INET installation.
 
 ## Finding and comparing results
 
 Both run methods produce OMNeT++ scalar (`.sca`) and vector (`.vec`) files.
 Cmdenv's captured output is `cmdenv.log`; Qtenv shows its log in the window, and
-the optional `--result-dir` keeps its `.sca` and `.vec` files on disk. The
-example paths above are ignored by Git so the raw results stay local. Copy the
+the optional `--result-dir` keeps its `.sca` and `.vec` files on disk. Docker
+results go to `simulations/Results/<Scenario>/<Config>-Run<run>/`, the same
+directory structure used by Qtenv. `cmdenv.log`, `.sca`, and `.vec` files are
+kept together for each run.
+The example paths are ignored by Git so raw results stay local. Copy the
 directory you want to keep or share it with the project revision and INI file.
 
 Compare the same configuration, run number, seed settings, and model revision.

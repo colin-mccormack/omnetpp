@@ -12,3 +12,10 @@ RUN git clone --depth 1 --branch v4.6.0 https://github.com/inet-framework/inet.g
     && make MODE=release -j2
 
 WORKDIR /workspace/omnetpp
+
+COPY . .
+
+RUN cd src \
+    && opp_makemake -f --deep -KINET_4_6_0_PROJ=/opt/inet-4.6.0 -DINET_IMPORT \
+        -I/opt/inet-4.6.0/src -L/opt/inet-4.6.0/src -lINET \
+    && make MODE=release -j2

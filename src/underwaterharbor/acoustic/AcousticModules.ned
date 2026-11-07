@@ -5,7 +5,6 @@ import inet.applications.udpapp.UdpSink;
 import inet.common.SimpleModule;
 import inet.mobility.static.StationaryMobility;
 import inet.physicallayer.wireless.apsk.packetlevel.ApskScalarRadio;
-import inet.physicallayer.wireless.common.medium.ScalarRadioMedium;
 
 simple BatteryAcousticApp
 {
@@ -100,14 +99,6 @@ module BatteryAcousticNode
         app.in <-- radio.upperLayerOut;
         sensor.detectionOut --> app.detectionIn;
         radioIn --> radio.radioIn;
-}
-
-module UnderwaterRadioMedium extends ScalarRadioMedium
-{
-    parameters:
-        double packetErrorRate = default(0.5);
-        communicationCache.typename = "MapCommunicationCache";
-        @display("i=block/tunnel;t=Underwater radio medium");
 }
 
 simple AcousticGatewayApp extends SimpleModule like IApp

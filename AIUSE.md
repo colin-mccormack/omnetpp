@@ -754,3 +754,57 @@ completed work, and verification or remaining validation.
 - Request: Make the projected isometric underwater canvas use one consistent blue throughout.
 - Completed: Set the network background and seabed plane to opaque deep-sea blue `#145d77` in `simulations/HarborProtection/HarborProtectionNetwork.ned` and `src/underwaterharbor/acoustic/AcousticCoverageVisualizer.cc`; updated `docs/ACOUSTIC_BATTERY_NETWORK.md`.
 - Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0, initialized and reached the 1 s stop time in Cmdenv. Qtenv loaded the model and images during its 20 s startup check, then timed out; visual inspection of the rendered canvas remains pending. Scoped `git diff --check` passed.
+
+## 2026-11-04T13:58:39-05:00
+- Model: GPT-6
+- Request: Reduce HarborProtection to two 31-day scenarios, with 20 B status reports every 20 minutes and 64 B alerts every 30 seconds; compare clear and obstruction-interference cases.
+- Completed: Moved shared setup into `[General]`; retained only `HarborClear` and `HarborObstructionInterference`; configured the 31-day stop, clear/interfering obstruction placements and channel, and 64 B alert payload in `simulations/HarborProtection/omnetpp.ini`, `src/underwaterharbor/acoustic/AcousticModules.cc`, and `src/common/packets/AcousticNodeAlert.msg`. Documented behavior and the pending alert-cadence mismatch in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarborClear`, run 0 / seedset 0, completed 31 days in Cmdenv; r1 recorded 1615 accepted status packets and zero alerts, consistent with the obstruction being out of detection range. `HarborObstructionInterference`, run 0 / seedset 0, is running in Cmdenv under `/tmp/harbor-two-interference`; final metrics and comparison are pending. Alert generation is detection-triggered rather than periodic, so the requested 30 s alert workload remains unresolved. Qtenv not exercised; `git diff --check` pending.
+
+## 2026-11-04T14:03:34-05:00
+- Model: GPT-6
+- Request: Correct the two-scenario implementation after verification found the nested obstruction transmitter did not accept the initial INI override.
+- Completed: Exposed obstruction noise center frequency and bandwidth through `TargetObject` parameters, updated the interference configuration and scenario notes, and restored the generated `src/omnetpp_dbg` binary to its original tracked contents after builds. This entry supersedes the prior verification status: the full interference run was stopped at 96334.104 s, and 120 s checks for both scenarios completed.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Cmdenv checks completed. The INI records 10 kHz / 10 kHz interference settings; the 120 s clear run delivered three statuses at r3, while the interference run delivered none there and reported two at r2. The full 31-day clear run completed, recording 1615 statuses at r1 and zero alerts. The 31-day interference run and matched full-duration comparison remain pending. Alert generation is still detection-triggered, so the requested periodic alert traffic needs clarified semantics. Qtenv not exercised; `git diff --check` passed.
+
+## 2026-11-04T14:14:17-05:00
+- Model: GPT-6
+- Request: Set a representative real-equipment acoustic radio link budget for AntiSubmarine.
+- Completed: Added a 1 kbps modem profile and 26.5 W acoustic-equivalent transmit power to `simulations/AntiSubmarine/omnetpp.ini`, based on Teledyne Benthos ATM LF's published 185 dB re 1 uPa at 1 m source level. Documented the free-field spherical-spreading conversion, distinction from electrical supply power, 5 km scenario link cap, and manufacturer source.
+- Verification / pending: Confirmed OMNeT++ 6.4.0 and INET 4.6.0 are available. AntiSubmarine currently has no NED network or radio modules, so wildcard parameter binding, a build, and link-budget behavior are pending its topology and radios. HarborProtection was not changed; receiver sensitivity, noise, path loss, and 30% PER remain to be shared/configured for the AntiSubmarine scenario.
+
+## 2026-11-06T15:31:43-05:00
+- Model: GPT-6
+- Request: Provide a short GUI simulation option and a true month-long command-line evaluation option for HarborProtection.
+- Completed: Kept the existing 660-second HarborProtection configurations as short runs, clarified their descriptions, and added `HarborClearMonth` and `HarborObstructionInterferenceMonth` configurations with a 30-day simulation limit in `simulations/HarborProtection/omnetpp.ini`.
+- Verification / pending: Confirmed the current shared stop time is 660 seconds and the project targets OMNeT++ 6.4.0 / INET 4.6.0. Config inheritance syntax matches the official 6.4 INI configuration guide. The new configurations have not yet been run in Cmdenv or selected in Qtenv; full-duration performance and result size remain estimates.
+
+## 2026-11-06T15:32:55-05:00
+- Model: GPT-6
+- Request: Correct the verification status for the short and month-long HarborProtection configurations.
+- Completed: Both new month configurations loaded and initialized in Cmdenv with a temporary 0-second stop override; the previous entry's statement that they had not been run is superseded.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 completed both configuration smoke checks. The override means neither check ran for 30 days. Full-duration runtime and output size remain estimates; Qtenv selection remains unverified.
+
+## 2026-11-06T15:45:38-05:00
+- Model: GPT-6
+- Request: Make the project self-contained and easy to build and run with Docker, with reproducible Cmdenv results.
+- Completed: Updated `Dockerfile` to build INET 4.6.0 and the project into the OMNeT++ 6.4.0 image; excluded generated files in `.dockerignore`; changed `scripts/run-docker.sh` to run any project INI/config from the baked image and write results to a host directory; updated `README.md` and `docs/RUNNING.md`; corrected AntiSubmarine mobility and packet compatibility issues in `simulations/AntiSubmarine/omnetpp.ini`, `src/underwaterharbor/acoustic/AntiSubmarineModules.ned`, `src/underwaterharbor/acoustic/AntiSubmarineApp.cc`, and `src/underwaterharbor/mobility/CircularBounceMobility.cc`.
+- Verification / pending: Release build passed in an isolated `/tmp` copy with OMNeT++ 6.4.0 and INET 4.6.0. HarborClear and AntiSubmarineMobileReporting each initialized and completed a 1-second Cmdenv smoke run in that copy. `bash -n scripts/run-docker.sh`, invalid-config rejection, and `git diff --check` passed. Docker CLI is unavailable here, so the Docker image build/run, full scenario durations, Qtenv, and seeded cross-environment output comparison remain pending.
+
+## 2026-11-06T16:50:48-05:00
+- Model: GPT-6
+- Request: Standardize HarbourProtection naming, centralize result destinations, and move shared simulation source out of `src/underwaterharbor`.
+- Completed: Renamed the active scenario folder, NED package/network, and configurations to `HarbourProtection`/`Harbour…`; moved shared `AcousticPathLoss` and `UnderwaterRadioMedium` definitions to `src/common`; updated launch docs, Docker runner defaults/tag, and ignore rules; consolidated existing result files from scenario-nested paths into `simulations/Results/HarbourProtection/Archive/`, preserving artifacts.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 release build passed. `HarbourClear` and `AntiSubmarineMobileReporting` each completed a 1-second Cmdenv smoke run. Qtenv loaded the renamed NED model and images without startup errors before the 20-second timeout; interactive visuals were not inspected. `bash -n scripts/run-docker.sh` and `git diff --check` passed. Docker image build/run and full-duration simulation checks remain pending.
+
+## 2026-11-06T16:51:50-05:00
+- Model: GPT-6
+- Request: Finish the confirmed result migration and naming audit.
+- Completed: Moved all remaining result artifacts into `simulations/Results/HarbourProtection/Archive/`, corrected the Qtenv directory creation command and active result-path references in `README.md`, `docs/RUNNING.md`, and `docs/ACOUSTIC_BATTERY_NETWORK.md`, and applied Harbour spelling to the remaining scenario prose.
+- Verification / pending: Confirmed 49 result files remain under the shared root (24 GB), no `.sca`, `.vec`, `.vci`, or `.csv` files remain under scenario folders, the pre-build tracked `src/omnetpp` binary was restored byte-for-byte, and `git diff --check` plus `bash -n scripts/run-docker.sh` pass. Full-duration simulation and Docker execution remain pending.
+
+## 2026-11-06T16:55:41-05:00
+- Model: GPT-6
+- Request: Implement the AntiSubmarine mobile-reporting baseline, share the acoustic medium configuration with HarbourProtection, preserve the renamed layout, and use ALOHA access.
+- Completed: Added the AntiSubmarine network, app, circular-bounce mobility, and shared top-level acoustic INI; documented the scenario, metrics, equipment-profile assumptions, and run commands; added an AntiSubmarine Qtenv launch example; fixed stop-time queue recording.
+- Verification / pending: Built with OMNeT++ 6.4.0 / INET 4.6.0 and `libINET_dbg`; AntiSubmarine 120-second smoke and three-day run completed at seed streams 12345/12346, run 0; HarbourClear 30-second shared-medium smoke completed; Qtenv loaded model/assets before timeout but visual inspection is pending. Full run generated 64,811 reports, received 1,189 at collection (1.83%), mean delivered delay 178.73 s, and ended with 1,682 mobile reports queued. `git diff --check` passed. Docker was not exercised.

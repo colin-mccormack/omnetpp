@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include "inet/mobility/contract/IMobility.h"
-#include "../propagation/AcousticPathLoss.h"
+#include "../../common/propagation/AcousticPathLoss.h"
 
 using namespace omnetpp;
 
@@ -78,7 +78,7 @@ class AcousticPassiveSensorApp : public cSimpleModule
         // INET coordinates are 3D, so this includes vertical separation.
         const double distanceMeters = sourcePosition.distance(batteryPosition);
         // Convert source level to received level, then compare against the stronger threshold.
-        const double transmissionLossDb = underwaterharbor::propagation::AcousticPathLoss::transmissionLossDb(
+        const double transmissionLossDb = acousticcommon::propagation::AcousticPathLoss::transmissionLossDb(
                 distanceMeters, effectiveFrequencyHz, spreadingFactor);
         const double receivedLevelDb = sourceLevelDb - transmissionLossDb;
         const double thresholdDb = std::max(minimumReceivedLevelDb, ambientNoiseDb + detectionMarginDb);

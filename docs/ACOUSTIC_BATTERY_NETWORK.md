@@ -1,5 +1,30 @@
 # Acoustic Battery Network
 
+## Two 31-day harbour scenarios (2026-11-04)
+
+`simulations/HarbourProtection/omnetpp.ini` now has the shared `[General]` section
+and two named configurations: `HarbourClear` and
+`HarbourObstructionInterference`. Both run for 31 days, use the existing 30-day
+battery lifetime, and configure 20 B status payloads every 1200 s. The alert
+payload is modeled as 64 B plus the configured 1 B radio header. `HarbourClear`
+places the obstruction at (100000 m, 100000 m); the interference scenario
+places it at (6200 m, 0 m) and sets its noise transmission to 10 kHz center
+frequency and 10 kHz bandwidth, matching the packet channel. These values are
+exposed as `TargetObject` parameters so scenario configuration reaches the
+nested noise transmitter. INET's shared
+medium evaluates noise and signals at receivers within the modeled interference
+range ([INET 4.6.0 Transmission Medium](https://inet.omnetpp.org/docs/users-guide/ch-transmission-medium.html),
+accessed 2026-11-04). OMNeT++ named configurations inherit settings from
+`[General]` ([OMNeT++ 6.4 INI User Guide](https://docs.omnetpp.org/6.4/userguide/ini-editor),
+accessed 2026-11-04).
+
+Alert generation remains tied to positive passive detections in the current
+application; the 30 s sensor listening cadence does not guarantee an alert
+packet every 30 s. The clear scenario's full 31-day run recorded zero alerts
+because its obstruction is outside detection range. The requested periodic
+alert workload therefore remains unresolved pending clarification; no
+synthetic detection fields have been introduced.
+
 The current acoustic baseline uses one shared INET scalar radio medium for continuous obstruction noise and battery-to-gateway packet transmissions. Battery and acoustic-enabled router endpoints use `ApskScalarRadio`; the obstruction has an INET `NoiseSource` registered with the same medium at 510 Hz center frequency and 980 Hz bandwidth. Packet radios use a 10 kHz carrier and 10 kHz bandwidth, so the source remains active in the medium but is outside the packet channel. Radio path loss uses the radio carrier; the 500 Hz `effectiveFrequency` remains for passive source-level estimates. Ethernet remains wired through r1-r2-r3 to `terminalHost`.
 
 ## Correlated transmission-loss variation
@@ -77,10 +102,10 @@ Build and run commands used the `opp_env run inet-4.6.0` environment:
 ```sh
 opp_env run inet-4.6.0 -c 'cd src && opp_makemake -f --deep -I../../inet-4.6.0/src -L../../inet-4.6.0/src -lINET_dbg'
 opp_env run inet-4.6.0 -c 'make -C src MODE=debug -B -j2'
-opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarborProtection/omnetpp.ini -c AcousticPassiveVerticalInsideRadius -r 0 --result-dir=/tmp/omnetpp-3d-vertical-inside'
-opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarborProtection/omnetpp.ini -c AcousticPassiveVerticalOutsideRadius -r 0 --result-dir=/tmp/omnetpp-3d-vertical-outside'
-opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarborProtection/omnetpp.ini -c AcousticPassiveOverlap -r 0 --result-dir=/tmp/omnetpp-3d-overlap'
-opp_env run inet-4.6.0 -c 'cd simulations && timeout 20s ../out/clang-debug/src/omnetpp_dbg -u Qtenv -n .:../src:../../inet-4.6.0/src -f HarborProtection/omnetpp.ini -c AcousticBattery -r 0 --result-dir=/tmp/omnetpp-3d-qtenv'
+opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c AcousticPassiveVerticalInsideRadius -r 0 --result-dir=/tmp/omnetpp-3d-vertical-inside'
+opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c AcousticPassiveVerticalOutsideRadius -r 0 --result-dir=/tmp/omnetpp-3d-vertical-outside'
+opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c AcousticPassiveOverlap -r 0 --result-dir=/tmp/omnetpp-3d-overlap'
+opp_env run inet-4.6.0 -c 'cd simulations && timeout 20s ../out/clang-debug/src/omnetpp_dbg -u Qtenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c AcousticBattery -r 0 --result-dir=/tmp/omnetpp-3d-qtenv'
 ```
 
 Version-matched references checked 2026-10-14: [INET 4.6.0 Node Mobility guide](https://inet.omnetpp.org/docs/users-guide/ch-mobility.html), “StationaryMobility”; [`IMobility.h` in INET 4.6.0](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/mobility/contract/IMobility.h), `getCurrentPosition()` and its 3D coordinate contract; [`Coord.h` in INET 4.6.0](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/common/geometry/common/Coord.h), `distance()`; and [OMNeT++ 6.4 Canvas API](https://docs.omnetpp.org/6.4/api/group__Canvas.html) for the 2D coverage and ship-outline figures.
@@ -135,7 +160,7 @@ Historical unit-disk baseline verification completed on 2026-09-23 with OMNeT++ 
 
 - Build: `opp_env run inet-4.6.0 -c 'cd /home/opp_env/default_workspace/workspace/omnetpp && make MODE=debug -j2'`.
 - Smoke run: from `simulations`, execute
-  `../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f harborprotection/omnetpp.ini -c AcousticBatterySmoke`
+  `../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c AcousticBatterySmoke`
   inside the INET 4.6.0 `opp_env` environment. Run 0, seed `12345`, reached
   120 s with zero PER drops, gateway receipts of 12/12/18 for r1/r2/r3, and
   42 terminal UDP receipts. Battery a forwarded six reports from b in its own TDMA slots.
@@ -178,9 +203,9 @@ Verified 2026-09-30 with OMNeT++ 6.4.0 and INET 4.6.0, seed `12345`, run 0,
   decisions at the relay and gateway.
 - Invalid PER `1.01` failed during initialization with the expected
   `[0, 1]` validation error.
-- Result files are in the ignored simulation result directories
-  `harborprotection/results-per0-final`, `results-per1-final`, and
-  `results-perhalf-final` under `simulations/harborprotection/harborprotection`.
+- Result files are archived under
+  `simulations/Results/HarbourProtection/Archive/LegacyChecks/Per0Final`,
+  `Per1Final`, and `PerHalfFinal`.
   Qtenv was not exercised; GUI inspection remains pending.
 
 API provenance for the shared medium lookup: OMNeT++ 6.4.0
@@ -200,7 +225,9 @@ Verified 2026-09-30 with OMNeT++ 6.4.0 and INET 4.6.0, run 0, seed `12345`:
 - `AcousticPacketTypes` ran in Cmdenv to 1201 s with `radioMedium.packetErrorRate = 0`. Every battery generated 2 statuses and 41 alerts. Gateways accepted status/alert counts of 3/80 at r1, 4/80 at r2, and 6/85 at r3. The terminal received 13 statuses and 245 alerts (258 packets total); its recorded payload total was 15,940 B, equal to `13 × 20 B + 245 × 64 B`. The explicit application-side receiver PER-drop count was zero. INET radio reception also recorded erroneous receptions with PER zero, so terminal receipts are below generation; the scenario verifies type preservation and counters, not lossless delivery.
 - `AcousticPacketExpiry` ran to 65 s with each battery lifetime set to 60 s. Every battery recorded one expiry, one generated status, and two generated alerts; no stream generated packets after expiry.
 - Qtenv loaded the NED model and images under the available display session. The launch was stopped after 15 s because the interactive window cannot be inspected through this environment; visual inspection of packet animation and labels remains pending.
-- Result files: `simulations/HarborProtection/results/AcousticPacketTypes-#0.sca` and `AcousticPacketExpiry-#0.sca`.
+- Historical result files for these checks were not present in the workspace
+  during result consolidation; their former `simulations/HarbourProtection/results/`
+  paths no longer exist.
 
 The implementation uses the installed INET 4.6.0 packet chunk and `UdpSink::processPacket()` APIs. Version references: [INET 4.6.0 Working with Packets](https://inet.omnetpp.org/docs/developers-guide/ch-packets.html), accessed 2026-09-30; [OMNeT++ 6.4 API reference](https://docs.omnetpp.org/6.4/api/), accessed 2026-09-30. The message compiler generated the typed chunks successfully with the installed OMNeT++ 6.4.0 toolchain.
 
@@ -299,6 +326,6 @@ Rebuilt successfully with OMNeT++ 6.4.0 (build `260506-2cf25223fe`) and INET 4.6
 
 ## Projected isometric Qtenv scene, 2026-11-03
 
-INET 4.6.0's `SceneCanvasVisualizer.viewAngle` supplies the isometric transform. `simulations/HarborProtection/omnetpp.ini` sets `viewAngle = "isometric"`, plus a view scale and translation; `HarborProtectionNetwork` includes the scene visualizer only when acoustic visualization is enabled. The custom `AcousticCoverageVisualizer` uses INET's `CanvasProjection` for the module icons, seabed grid, depth-projected detection slices, and illustrative ship footprint. The network background and seabed plane use the same opaque deep-sea blue (`#145d77`), so there is no light outer field or contrasting seabed rectangle. The projection affects presentation only; physical mobility and acoustic coordinates remain unchanged. This is a fixed 2D projection, not a rotatable 3D scene. The current nodes use stationary mobility, and the custom scene is drawn at `INITSTAGE_LAST`.
+INET 4.6.0's `SceneCanvasVisualizer.viewAngle` supplies the isometric transform. `simulations/HarbourProtection/omnetpp.ini` sets `viewAngle = "isometric"`, plus a view scale and translation; `HarbourProtectionNetwork` includes the scene visualizer only when acoustic visualization is enabled. The custom `AcousticCoverageVisualizer` uses INET's `CanvasProjection` for the module icons, seabed grid, depth-projected detection slices, and illustrative ship footprint. The network background and seabed plane use the same opaque deep-sea blue (`#145d77`), so there is no light outer field or contrasting seabed rectangle. The projection affects presentation only; physical mobility and acoustic coordinates remain unchanged. This is a fixed 2D projection, not a rotatable 3D scene. The current nodes use stationary mobility, and the custom scene is drawn at `INITSTAGE_LAST`.
 
 Version-matched sources accessed 2026-11-03: INET 4.6.0 [isometric environment showcase](https://inet.omnetpp.org/docs/showcases/visualizer/osg/environment/doc/index.html), [`SceneCanvasVisualizer.ned`](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/visualizer/canvas/scene/SceneCanvasVisualizer.ned), and [OMNeT++ 6.4 Canvas API](https://docs.omnetpp.org/6.4/api/group__Canvas.html). Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `AcousticBattery`, run 0 / seed 12345, initialized and reached the 1 s stop time in Cmdenv. Qtenv loaded the project and INET images during the timed startup check; human inspection of the rendered canvas remains pending.

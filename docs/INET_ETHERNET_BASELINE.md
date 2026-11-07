@@ -2,7 +2,7 @@
 
 ## Change record
 
-- Model: `HarborProtectionNetwork`
+- Model: `HarbourProtectionNetwork`
 - Objective: replace the custom cable forwarding baseline with an INET 4.6.0
   IPv4/Ethernet network that can later be extended with acoustic interfaces.
 - Topology: `r1 -- r2 -- r3 -- terminalHost`; each link is INET `Eth100M`.

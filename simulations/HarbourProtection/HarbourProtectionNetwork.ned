@@ -1,16 +1,16 @@
-package omnetpp.simulations.HarborProtection;
+package omnetpp.simulations.HarbourProtection;
 
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.Eth100M;
 import inet.node.inet.StandardHost;
 import underwaterharbor.nodes.AcousticReadyRouter;
 import underwaterharbor.acoustic.BatteryAcousticNode;
-import underwaterharbor.acoustic.UnderwaterRadioMedium;
+import common.acoustic.UnderwaterRadioMedium;
 import underwaterharbor.objects.TargetObject;
 import underwaterharbor.acoustic.AcousticCoverageVisualizer;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 
-network HarborProtectionNetwork
+network HarbourProtectionNetwork
 {
     parameters:
         @display("bgb=2200,1400,#145d77,#145d77,1");

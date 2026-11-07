@@ -225,8 +225,8 @@ class BatteryAcousticApp : public cSimpleModule {
         payload->setDetectionCount(1);
         payload->setMeanDetectionTimeMs((long)std::llround(detection->detectionTime.dbl() * 1000));
         payload->setReceivedLevelDeciDb((int)std::lround(detection->receivedLevelDb * 10));
-        // Six removed integer estimate fields reduce the modeled payload from 62 B to 38 B.
-        payload->setChunkLength(inet::b(38 * 8));
+        // Keep the existing typed alert fields while modeling a 64 B payload.
+        payload->setChunkLength(inet::b(64 * 8));
         payload->addTag<inet::CreationTimeTag>()->setCreationTime(simTime());
         frame->insertAtBack(payload);
 

@@ -59,17 +59,22 @@ misconfigured.
 
 ## Docker and result files
 
-Docker is for Cmdenv runs; WSL is where Qtenv runs. Build the Docker image and
-run a configuration with:
+Docker is for Cmdenv runs; WSL is where Qtenv runs. The image contains the
+project source, OMNeT++, and INET. Build it after changing model or INI files,
+then run a configuration with:
 
 ```sh
-docker build -t harbor-protection:6.4.0 .
-./scripts/run-docker.sh AcousticBattery 0
+docker build -t harbour-protection:6.4.0 .
+./scripts/run-docker.sh HarbourProtection/omnetpp.ini HarbourClear 0
 ```
 
+Pass another INI file (relative to `simulations`), configuration name, and run
+number when needed. For the mobile scenario, use
+`./scripts/run-docker.sh AntiSubmarine/omnetpp.ini AntiSubmarineMobileReporting 0`.
+
 Docker results, including `cmdenv.log`, `.sca`, and `.vec` files, are written
-under `simulations/HarborProtection/results/docker/`. WSL result locations and
-the full Qtenv launch command are in [docs/RUNNING.md](docs/RUNNING.md), under
+under `simulations/Results/<Scenario>/<Config>-Run<run>/`. WSL result locations
+and the full Qtenv launch command are in [docs/RUNNING.md](docs/RUNNING.md), under
 “Qtenv in WSL” and “Finding and comparing results.”
 
 The old quick-start commands were:

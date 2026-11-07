@@ -2,7 +2,7 @@ import inet.common.INETDefs;
 import inet.common.packet.chunk.Chunk;
 
 // Passive-acoustic report. Battery coordinates are integer metres.
-// The application models a 38 B payload plus a 1 B radio header (39 B total).
+// The application models a 64 B payload plus a 1 B radio header (65 B total).
 class AcousticNodeAlert extends inet::FieldsChunk {
     char nodeId;                    // battery identifier (a-g)
     long sentAtMs;                  // alert creation time (ms)

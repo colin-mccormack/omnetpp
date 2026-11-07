@@ -23,6 +23,8 @@ module TargetObject {
         double z @unit(m) = default(-5m);
         double sourceLevelDb @unit(dB) = default(183dB);
         double sourcePower @unit(W) = default(1.2977W);
+        double noiseCenterFrequency @unit(Hz) = default(510Hz);
+        double noiseBandwidth @unit(Hz) = default(980Hz);
         // Qtenv uses pixels: place physical origin (0,0) at (400,600), then
         // scale metres. Subtract y because canvas y grows downward. This only
         // moves the icon; INET mobility owns the physical position in metres.
@@ -49,8 +51,8 @@ module TargetObject {
                 radioMediumModule = "^.^.radioMedium";
                 sleepInterval = 0s;
                 transmitter.duration = 31d;
-                transmitter.centerFrequency = 510Hz;
-                transmitter.bandwidth = 980Hz;
+                transmitter.centerFrequency = parent.noiseCenterFrequency;
+                transmitter.bandwidth = parent.noiseBandwidth;
                 transmitter.power = parent.sourcePower;
         }
 }
