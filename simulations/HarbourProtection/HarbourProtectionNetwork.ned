@@ -3,11 +3,11 @@ package omnetpp.simulations.HarbourProtection;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.Eth100M;
 import inet.node.inet.StandardHost;
-import underwaterharbor.nodes.AcousticReadyRouter;
-import underwaterharbor.acoustic.BatteryAcousticNode;
+import underwaterharbour.nodes.AcousticReadyRouter;
+import underwaterharbour.acoustic.BatteryAcousticNode;
 import common.acoustic.UnderwaterRadioMedium;
-import underwaterharbor.objects.TargetObject;
-import underwaterharbor.acoustic.AcousticCoverageVisualizer;
+import underwaterharbour.objects.TargetObject;
+import underwaterharbour.acoustic.AcousticCoverageVisualizer;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 
 network HarbourProtectionNetwork

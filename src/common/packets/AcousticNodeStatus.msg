@@ -1,8 +1,8 @@
 import inet.common.INETDefs;
 import inet.common.packet.chunk.Chunk;
 
-// Typed acoustic status payload. Its modeled on-medium payload length is 20 B.
+// Shared typed status payload; applications set the modeled payload length for their scenario.
 class AcousticNodeStatus extends inet::FieldsChunk {
-    string nodeId;       // battery identifier (a-g)
-    simtime_t sentAt;    // simulation time when generated (s)
+    string nodeId;       // node identifier
+    simtime_t sentAt;    // generation time (s)
 }

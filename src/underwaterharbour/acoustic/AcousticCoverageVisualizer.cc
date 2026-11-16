@@ -20,11 +20,22 @@ struct Position3d {
     double z;
 };
 
+/**
+ * Projects a physical coordinate into the Qtenv canvas.
+ * @param projection Canvas projection used by the network.
+ * @param position Physical point in metres.
+ * @return Projected canvas point.
+ */
 static cFigure::Point project(const inet::CanvasProjection *projection, const Position3d& position)
 {
     return projection->computeCanvasPoint(inet::Coord(position.x, position.y, position.z));
 }
 
+/**
+ * Reads a module's current mobility position.
+ * @param module Module containing an INET mobility submodule.
+ * @return Current three-dimensional position in metres.
+ */
 static Position3d readPosition(cModule *module)
 {
     auto *mobility = check_and_cast<inet::IMobility *>(module->getSubmodule("mobility"));
@@ -32,6 +43,13 @@ static Position3d readPosition(cModule *module)
     return {position.x, position.y, position.z};
 }
 
+/**
+ * Sets a module icon's canvas coordinates from its physical position.
+ * @param module Module whose display position is updated.
+ * @param projection Projection used to convert physical coordinates.
+ * @param position Physical position in metres.
+ * Updates the module's Qtenv display string.
+ */
 static void placeModule(cModule *module, const inet::CanvasProjection *projection, const Position3d& position)
 {
     const auto point = project(projection, position);
@@ -41,6 +59,15 @@ static void placeModule(cModule *module, const inet::CanvasProjection *projectio
     module->getDisplayString().setTagArg("p", 1, y.c_str());
 }
 
+/**
+ * Adds a canvas polygon projected from physical coordinates.
+ * @param canvas Canvas receiving the figure.
+ * @param projection Projection used for each vertex.
+ * @param name Figure name used by Qtenv.
+ * @param vertices Polygon vertices in metres.
+ * @param zIndex Figure drawing order.
+ * Adds the polygon to the canvas.
+ */
 static void addProjectedPolygon(cCanvas *canvas, const inet::CanvasProjection *projection, const char *name,
         const std::vector<Position3d>& vertices, int zIndex)
 {
@@ -53,11 +80,22 @@ static void addProjectedPolygon(cCanvas *canvas, const inet::CanvasProjection *p
 
 } // namespace
 
-/** Projects the underwater scene into Qtenv's built-in 2D canvas. */
+/**
+ * Projects the underwater scene into Qtenv's built-in 2D canvas.
+ * Draws node positions, seabed, sensing cross-sections, and an illustrative ship.
+ */
 class AcousticCoverageVisualizer : public cSimpleModule
 {
   private:
-    /** Repositions underwater icons from their initialized physical 3D coordinates. */
+    /**
+     * Repositions underwater icons and collects scene bounds.
+     * @param network Network containing batteries, routers, and obstruction.
+     * @param projection Canvas projection for physical coordinates.
+     * @param sourcePosition Output position of the obstruction.
+     * @param minimum Output minimum x/y/z bounds of included modules.
+     * @param maximum Output maximum x/y/z bounds of included modules.
+     * Updates module display positions.
+     */
     void projectObjects(cModule *network, const inet::CanvasProjection *projection, Position3d& sourcePosition,
             Position3d& minimum, Position3d& maximum)
     {
@@ -81,7 +119,14 @@ class AcousticCoverageVisualizer : public cSimpleModule
         sourcePosition = include(network->getSubmodule("obstruction"));
     }
 
-    /** Draws a blue seabed plane and a sparse grid in the same projection. */
+    /**
+     * Draws a seabed plane and sparse grid within the scene bounds.
+     * @param canvas Canvas receiving the figures.
+     * @param projection Projection used for all physical points.
+     * @param minimum Minimum scene coordinates in metres.
+     * @param maximum Maximum scene coordinates in metres.
+     * Adds seabed and grid figures to the canvas.
+     */
     void drawSeabed(cCanvas *canvas, const inet::CanvasProjection *projection,
             const Position3d& minimum, const Position3d& maximum)
     {
@@ -126,7 +171,14 @@ class AcousticCoverageVisualizer : public cSimpleModule
             addGridLine(("seabedGridY-" + std::to_string(index++)).c_str(), {x0, y, floorZ}, {x1, y, floorZ});
     }
 
-    /** Draws the range cross-sections and illustrative ship footprint. */
+    /**
+     * Draws battery sensing cross-sections and a ship footprint.
+     * @param network Network containing the battery vector.
+     * @param canvas Canvas receiving the figures.
+     * @param projection Projection used for physical points.
+     * @param sourcePosition Obstruction position used as the cross-section depth.
+     * Adds coverage and ship figures to the canvas.
+     */
     void drawCoverageAndShip(cModule *network, cCanvas *canvas,
             const inet::CanvasProjection *projection, const Position3d& sourcePosition)
     {
@@ -173,6 +225,10 @@ class AcousticCoverageVisualizer : public cSimpleModule
                 {sourcePosition.x - halfLength, sourcePosition.y + halfBeam, sourcePosition.z}}, -80);
     }
 
+    /**
+     * Projects network modules and draws the complete presentation scene.
+     * Adds figures to the network canvas and updates module icons.
+     */
     void drawScene()
     {
         cModule *network = getParentModule();
@@ -187,8 +243,17 @@ class AcousticCoverageVisualizer : public cSimpleModule
     }
 
   protected:
+    /**
+     * Returns the staged initialization count required by INET mobility.
+     * @return INET's declared number of initialization stages.
+     */
     int numInitStages() const override { return inet::NUM_INIT_STAGES; }
 
+    /**
+     * Draws the scene after mobility positions have been initialized.
+     * @param stage Current INET initialization stage.
+     * Draws figures when the last initialization stage is reached.
+     */
     void initialize(int stage) override
     {
         // Mobility is initialized before INITSTAGE_LAST; draw before Qtenv opens.

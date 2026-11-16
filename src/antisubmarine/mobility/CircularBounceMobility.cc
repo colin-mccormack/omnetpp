@@ -4,7 +4,7 @@
 #include <omnetpp.h>
 #include "inet/mobility/base/MovingMobilityBase.h"
 
-namespace underwaterharbor::mobility {
+namespace antisubmarine::mobility {
 
 /** Moves at a constant speed and reflects from a circular boundary. */
 class CircularBounceMobility : public inet::MovingMobilityBase
@@ -15,14 +15,21 @@ class CircularBounceMobility : public inet::MovingMobilityBase
     double centerX = 0;
     double centerY = 0;
 
-    /** Advances the current position in a straight line for the given seconds. */
+    /**
+     * Advances position along the current velocity vector.
+     * @param seconds Elapsed movement duration in seconds.
+     * Updates the stored x/y position.
+     */
     void moveStraight(double seconds)
     {
         lastPosition.x += lastVelocity.x * seconds;
         lastPosition.y += lastVelocity.y * seconds;
     }
 
-    /** Returns the time until the current straight path exits the circle. */
+    /**
+     * Computes when the current straight path reaches the circular boundary.
+     * @return Time to boundary in seconds, or infinity when no hit exists.
+     */
     double timeToBoundary() const
     {
         double x = lastPosition.x - centerX;
@@ -46,7 +53,10 @@ class CircularBounceMobility : public inet::MovingMobilityBase
         return time < 0 ? std::numeric_limits<double>::infinity() : time;
     }
 
-    /** Reflects the current velocity across the circle's boundary normal. */
+    /**
+     * Reflects velocity across the boundary normal at the current position.
+     * Snaps position to the boundary and updates velocity direction.
+     */
     void reflectFromBoundary()
     {
         double x = lastPosition.x - centerX;
@@ -69,7 +79,12 @@ class CircularBounceMobility : public inet::MovingMobilityBase
     }
 
   protected:
-    /** Reads the movement settings and sets the seeded initial heading. */
+    /**
+     * Loads movement settings and initializes the seeded heading.
+     * @param stage Current OMNeT++ initialization stage.
+     * Sets speed, boundary geometry, velocity, and stationary state.
+     * @throws cRuntimeError if movement parameters are invalid.
+     */
     void initialize(int stage) override
     {
         inet::MovingMobilityBase::initialize(stage);
@@ -91,7 +106,11 @@ class CircularBounceMobility : public inet::MovingMobilityBase
         stationary = speed == 0;
     }
 
-    /** Moves along the current heading and reflects whenever the circle is hit. */
+    /**
+     * Advances movement and reflects at each circular-boundary collision.
+     * Updates position and velocity for elapsed simulation time.
+     * @throws cRuntimeError if an excessive number of reflections occurs in one update.
+     */
     void move() override
     {
         double remaining = (inet::simTime() - lastUpdate).dbl();
@@ -123,6 +142,6 @@ class CircularBounceMobility : public inet::MovingMobilityBase
     CircularBounceMobility() = default;
 };
 
-} // namespace underwaterharbor::mobility
+} // namespace antisubmarine::mobility
 
-Define_Module(underwaterharbor::mobility::CircularBounceMobility);
+Define_Module(antisubmarine::mobility::CircularBounceMobility);

@@ -1,11 +1,11 @@
-package underwaterharbor.mobility;
+package antisubmarine.mobility;
 
 import inet.mobility.base.MobilityBase;
 
 simple CircularBounceMobility extends MobilityBase
 {
     parameters:
-        @class(underwaterharbor::mobility::CircularBounceMobility);
+        @class(antisubmarine::mobility::CircularBounceMobility);
         double speed @unit(mps);
         double boundaryRadius @unit(m);
         double circleCenterX @unit(m);

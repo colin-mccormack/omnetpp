@@ -24,45 +24,40 @@ void AcousticPathLoss::initialize(int stage)
 {
     inet::physicallayer::PathLossBase::initialize(stage);
     if (stage == inet::INITSTAGE_LOCAL) {
-        // Read the INI/NED settings once, then reject values that cannot define a loss model.
+        // Read the INI/NED settings once
         spreadingFactor = par("spreadingFactor").doubleValue();
         effectiveFrequencyHz = par("effectiveFrequency").doubleValue();
         fluctuationStdDevDb = par("fluctuationStdDev").doubleValue();
         fluctuationCorrelationTimeSec = par("fluctuationCorrelationTime").doubleValue();
-        const bool spreadingFactorIsInvalid = !std::isfinite(spreadingFactor) || spreadingFactor <= 0;
-        const bool frequencyIsInvalid = !std::isfinite(effectiveFrequencyHz) || effectiveFrequencyHz <= 0;
-        const bool fluctuationSizeIsInvalid = !std::isfinite(fluctuationStdDevDb) || fluctuationStdDevDb < 0;
-        const bool correlationTimeIsInvalid = !std::isfinite(fluctuationCorrelationTimeSec) || fluctuationCorrelationTimeSec <= 0;
 
-        if (spreadingFactorIsInvalid || frequencyIsInvalid || fluctuationSizeIsInvalid || correlationTimeIsInvalid)
+        if ((!std::isfinite(spreadingFactor) || spreadingFactor <= 0) || (!std::isfinite(effectiveFrequencyHz) || effectiveFrequencyHz <= 0) || (!std::isfinite(fluctuationStdDevDb) || fluctuationStdDevDb < 0) || (!std::isfinite(fluctuationCorrelationTimeSec) || fluctuationCorrelationTimeSec <= 0))
             throw omnetpp::cRuntimeError("AcousticPathLoss requires positive finite spreadingFactor, effectiveFrequency, and fluctuationCorrelationTime, and a nonnegative finite fluctuationStdDev");
     }
 }
 
 /**
- * Calculates deterministic transmission loss from distance and carrier frequency.
+ * Calculates deterministic transmission loss from distance and carrier frequency using spreading loss and Thorp absorption 
  *
- * Spreading loss and Thorp absorption are returned in decibels. Time-varying
- * channel fluctuation is added later, when INET provides a specific link arrival.
+ * @param distanceMeters Target transmission loss in dB.
+ * @param frequencyHz Carrier frequency in hertz.
+ * @param spreadingFactor Spreading-loss exponent.
+ * @return Total dB loss
  */
 double AcousticPathLoss::transmissionLossDb(double distanceMeters, double frequencyHz, double spreadingFactor)
 {
-    const bool distanceIsInvalid = !std::isfinite(distanceMeters) || distanceMeters < 0;
-    const bool frequencyIsInvalid = !std::isfinite(frequencyHz) || frequencyHz <= 0;
-    const bool spreadingFactorIsInvalid = !std::isfinite(spreadingFactor) || spreadingFactor <= 0;
-    if (distanceIsInvalid || frequencyIsInvalid || spreadingFactorIsInvalid)
+    if ((!std::isfinite(distanceMeters) || distanceMeters < 0) || (!std::isfinite(frequencyHz) || frequencyHz <= 0) || (!std::isfinite(spreadingFactor) || spreadingFactor <= 0))
         throw omnetpp::cRuntimeError("underwater path loss requires a nonnegative distance and positive finite frequency/spreading factor (distance=%g m, frequency=%g Hz, spreadingFactor=%g)",
                 distanceMeters, frequencyHz, spreadingFactor);
 
-    // Thorp's empirical absorption approximation uses frequency in kHz.
-    const double frequencyKHz = frequencyHz / 1000.0;
-    const double frequencySquared = frequencyKHz * frequencyKHz;
-    const double firstAbsorptionTerm = 0.11 * frequencySquared / (1 + frequencySquared);
-    const double secondAbsorptionTerm = 44 * frequencySquared / (4100 + frequencySquared);
-    const double thirdAbsorptionTerm = 2.75e-4 * frequencySquared;
-    const double constantAbsorptionTerm = 0.003;
-    const double absorptionDbPerKm = firstAbsorptionTerm + secondAbsorptionTerm
-            + thirdAbsorptionTerm + constantAbsorptionTerm;
+    // Thorp's empirical absorption approximation uses frequency in kHz
+    const double f = frequencyHz / 1000.0;
+    const double f2 = f * f;
+    const double absorptionDbPerKm =
+            0.11 * f2 / (1 + f2)
+            + 44 * f2 / (4100 + f2)
+            + 2.75e-4 * f2
+            + 0.003;
+
     const double referenceDistanceMeters = std::max(1.0, distanceMeters);
     const double spreadingLossDb = 10 * spreadingFactor * std::log10(referenceDistanceMeters);
     const double absorptionLossDb = absorptionDbPerKm * referenceDistanceMeters / 1000.0;
@@ -70,7 +65,7 @@ double AcousticPathLoss::transmissionLossDb(double distanceMeters, double freque
 }
 
 /**
- * Finds the distance that produces the supplied deterministic dB loss.
+ * NOT USED Required by inet IPathLoss Interface. Finds the distance that produces the supplied deterministic dB loss.
  *
  * @param lossDb Target transmission loss in dB.
  * @param frequencyHz Carrier frequency in hertz.
@@ -254,4 +249,4 @@ inet::m AcousticPathLoss::computeRange(inet::mps, inet::Hz frequency, double los
 }
 
 } // namespace propagation
-} // namespace underwaterharbor
+} // namespace acousticcommon

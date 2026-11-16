@@ -809,6 +809,12 @@ completed work, and verification or remaining validation.
 - Completed: Added the AntiSubmarine network, app, circular-bounce mobility, and shared top-level acoustic INI; documented the scenario, metrics, equipment-profile assumptions, and run commands; added an AntiSubmarine Qtenv launch example; fixed stop-time queue recording.
 - Verification / pending: Built with OMNeT++ 6.4.0 / INET 4.6.0 and `libINET_dbg`; AntiSubmarine 120-second smoke and three-day run completed at seed streams 12345/12346, run 0; HarbourClear 30-second shared-medium smoke completed; Qtenv loaded model/assets before timeout but visual inspection is pending. Full run generated 64,811 reports, received 1,189 at collection (1.83%), mean delivered delay 178.73 s, and ended with 1,682 mobile reports queued. `git diff --check` passed. Docker was not exercised.
 
+## 2026-11-09T17:06:16-05:00
+- Model: GPT-6
+- Request: Log accepted terminal messages, decoded content, and payload hex in console and CSV output for both scenarios.
+- Completed: Added terminal CSV setup and accepted-message logging to `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`, its parameter in `src/underwaterharbor/acoustic/AcousticModules.ned`, and HarbourProtection output path in `simulations/HarbourProtection/omnetpp.ini`. Added collection-point accepted-message CSV logging to `src/underwaterharbor/acoustic/AntiSubmarineApp.cc`, its parameter in `src/underwaterharbor/acoustic/AntiSubmarineModules.ned`, and `simulations/AntiSubmarine/omnetpp.ini`.
+- Verification / pending: Release build passed in an isolated `/tmp` copy with OMNeT++ 6.4.0 / INET 4.6.0. A 120-second AntiSubmarine run produced two accepted terminal rows with 19 consistent CSV columns and exact 60-byte payload hex. HarbourProtection initialized the CSV but its first message failed because its typed `AcousticNodeStatus` chunk has no INET byte serializer; the CSV representation for Harbour remains unresolved pending the user's choice between decoded fields only and a newly defined canonical hex encoding. Console output inspection and documentation remain pending.
+
 ## 2026-11-07T11:43:00-05:00
 - Model: GPT-6
 - Request: Fix the Docker build failure caused by the OMNeT++ 6.4.0 base image tag not resolving in the user's registry.
@@ -831,3 +837,183 @@ completed work, and verification or remaining validation.
 - Request: Verify the Qtenv command that the user will run from the project documentation.
 - Completed: Started AntiSubmarine using the standard `src/omnetpp` executable and confirmed the NED files and image assets load; updated the verification note to record the timeout result.
 - Verification / pending: Qtenv startup completed, then the 20-second timeout stopped the process with status 124 and undisposed-message warnings from forced shutdown. Interactive visual inspection remains pending. Docker cannot be run here because the CLI is unavailable.
+
+## 2026-11-08T13:31:01-05:00
+- Model: GPT-6
+- Request: Add visible AntiSubmarine per-hop payload logging and CSV proof across supported launch modes.
+- Completed: Inspected current packet/results plumbing and confirmed the existing model defines node IDs `n0`–`n6`, which cannot fit the tentatively approved one-ASCII-byte ID field. Removed preliminary logging-parameter edits while the wire layout is clarified.
+- Verification / pending: No model or configuration change remains. Implementation and CSV proof are pending confirmation of an encoding that preserves the two-character node IDs.
+
+## 2026-11-09T17:17:24-05:00
+- Model: GPT-6
+- Request: Add per-hop AntiSubmarine payload logging with the confirmed two-byte node ID, nanosecond timestamp, and zero-padding layout; show terminal values and payload bytes in CSV and runtime logs.
+- Completed: Replaced AntiSubmarine's typed status body with the confirmed byte-backed payload; added per-hop CSV/`EV_INFO` logging and Cmdenv info logging settings in `src/underwaterharbor/acoustic/AntiSubmarineApp.cc`, `src/underwaterharbor/acoustic/AntiSubmarineModules.ned`, and `simulations/AntiSubmarine/omnetpp.ini`. Documented output fields and run steps in `docs/ANTISUBMARINE_SCENARIO.md` and `docs/RUNNING.md`.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. A 120 s Cmdenv run completed at event 1243: 73 hop rows, 2 terminal rows matching the `.sca` collector count, and 75 payloads decoded with zero mismatches. Cmdenv logs contained 73 `PACKET_HOP` and 2 `TERMINAL_MESSAGE` lines. Qtenv and Docker remain unverified; Docker CLI is unavailable.
+
+## 2026-11-09T17:30:00-05:00
+- Model: GPT-6
+- Request: Fix the HarbourProtection terminal serializer error and log decoded packet content alongside raw payload bytes.
+- Completed: Added explicit approved big-endian status/alert byte encoders and decoded `payload_content` plus `payload_hex` CSV/runtime logging in `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`; enabled INFO packet logs in `simulations/HarbourProtection/omnetpp.ini`; documented the byte layout in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourClear`, run 0, 660 s completed at event 3683; the terminal accepted 3 status packets. CSV validation confirmed each has decoded fields and exactly 20 bytes of hex. This run generated no alert rows, so the alert logger lacks runtime-row proof. Qtenv and Docker remain unverified.
+
+## 2026-11-09T20:35:43-05:00
+- Model: GPT-6
+- Request: Confirm the terminal logger works and explain where payload results are stored.
+- Completed: Forced a fresh build of the stale acoustic path-loss object and reran HarbourClear with the rebuilt executable; made no model or configuration content changes.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 run 0 completed at 660 s, event 3683. The console log contains 3 `TERMINAL_MESSAGE` lines with decoded fields and 20-byte payload hex; `terminal-messages.csv` contains 3 matching rows. `.sca` records terminal counters (`statusPacketsReceived=3`, `packetReceived=3`, `packetReceived:sum(packetBytes)=60`); `.vec` contains recorded result vectors, not payload bodies. Alert rows and Qtenv/Docker remain unverified.
+
+## 2026-11-11T11:26:34-05:00
+- Model: GPT-6
+- Request: Implement scheduled harbour ferry movement and interference, then fix issues and simplify the code.
+- Completed: Added the reusable BonnMotion-backed ferry route and moving noise transmission in `src/underwaterharbor/objects/ScheduledFerryNoise.cc` and `src/underwaterharbor/objects/TargetObject.ned`; wired its object file in `src/makefrag`; added node-side PHY-error counts in `src/underwaterharbor/acoustic/AcousticModules.cc` and `.ned`; added ferry/quiet configurations in `simulations/HarbourProtection/omnetpp.ini`; documented trace format and verification in `docs/ACOUSTIC_BATTERY_NETWORK.md`. Restored the debug executable after verification.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build succeeded. Cmdenv static, scheduled synthetic-route, and zero-power quiet runs completed. Synthetic schedule exercised outbound, endpoint wait, and return; receiver metrics and distinct passive-detection times were recorded. `git diff --check` passed. No real ferry timetable was supplied; Qtenv visual inspection and real-timetable validation remain pending.
+
+## 2026-11-11T12:28:36-05:00
+- Model: GPT-6
+- Request: Make the ferry schedule example clearer and add a runnable 90-minute demonstration configuration.
+- Completed: Added `HarbourFerry90MinuteDemo` and its 8:00/9:00 example route in `simulations/HarbourProtection/omnetpp.ini` and `simulations/HarbourProtection/ferry-route-90min.bm`; documented the clock mapping, trace groups, launch steps, result locations, and demonstration limits in `docs/ACOUSTIC_BATTERY_NETWORK.md`. The demo permits same-time transmissions because its 9:00 ferry departure intentionally overlaps a periodic status frame. Restored the debug executable after verification.
+- Verification / pending: Rebuilt with OMNeT++ 6.4.0 / INET 4.6.0. Cmdenv run 0 completed at 5400 s, logged outbound at 0 s and return at 3600 s, and wrote `.sca`/`.vec` results under `/tmp/harbour-ferry-90min`. Qtenv loaded NED files and image assets in a 20-second startup check; visual inspection remains pending. `git diff --check` passed. This demo covers 8:00–9:30 only, not the full 8:00–20:00 timetable.
+
+## 2026-11-11T12:34:33-05:00
+- Model: GPT-6
+- Request: Check the ferry implementation for errors and make sure it is easy to follow and fix.
+- Completed: Forced a fresh debug rebuild of the current project sources, reran `HarbourFerry90MinuteDemo`, reviewed the route scheduling/transmission code and result files, and updated the verification record in `docs/ACOUSTIC_BATTERY_NETWORK.md`. Restored the pre-verification debug executable.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 run 0 completed at 5400 s with no error in the log. It logged crossings at 0 s and 3600 s and arrival at 5400 s; `.sca`/`.vec` results include per-node alert/error counters and minimum-SNIR vectors. Qtenv loaded NED and image assets but timed out before visual inspection. `git diff --check` passed.
+
+## 2026-11-11T13:07:15-05:00
+- Model: GPT-6
+- Request: Verify AntiSubmarine in Qtenv, fix launch errors, and provide clear GUI run instructions.
+- Completed: Rebuilt a temporary debug executable with OMNeT++ 6.4.0 and INET 4.6.0 after the existing executable failed to register the configured `AcousticPathLoss` class; documented the debug rebuild and changed Qtenv examples to use `src/omnetpp_dbg` in `docs/RUNNING.md`.
+- Verification / pending: Fresh debug build passed. `AntiSubmarineMobileReporting`, run 0, seed streams 12345/12346, completed a 120 s Cmdenv smoke run with two collector receipts. Qtenv loaded the model and image assets under WSLg, then a diagnostic 20 s timeout closed it (exit 124); interactive visual inspection remains pending. No source or model behavior changed.
+
+## 2026-11-11T13:07:43-05:00
+- Model: GPT-6
+- Request: Fix TargetObject NED consistency errors for mobility parameters.
+- Completed: Removed StationaryMobility-only parameter assignments from the dynamically typed `IMobility` submodule in `src/underwaterharbor/objects/TargetObject.ned`; set stationary positions in the applicable HarbourProtection configurations in `simulations/HarbourProtection/omnetpp.ini`.
+- Verification / pending: Forced debug build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. Cmdenv run 0 completed for `HarbourClear`, `HarbourObstructionInterference`, and `HarbourFerry90MinuteDemo`; ferry log showed outbound at 0 s, return at 3600 s, and simulation end at 5400 s. `git diff --check` passed. Qtenv IDE consistency markers were not directly inspected; GUI verification remains pending.
+
+## 2026-11-11T13:11:09-05:00
+- Model: GPT-6
+- Request: Fix the 90-minute ferry simulation failing to open its BonnMotion route file.
+- Completed: Changed ferry trace paths in `simulations/HarbourProtection/omnetpp.ini` to repository-root-relative paths and updated the demo command/path note in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Ran `HarbourFerry90MinuteDemo`, run 0, from the repository root with OMNeT++ 6.4.0 / INET 4.6.0. It opened the route, logged crossings at 0 s and 3600 s, and reached 5400 s without the missing-file error. `git diff --check` passed. Qtenv GUI launch remains unverified.
+
+## 2026-11-11T13:24:46-05:00
+- Model: GPT-6
+- Request: Check Docker launch compatibility and smoke-check all named runs for errors.
+- Completed: Updated `scripts/run-docker.sh` to run from the repository root, preserving the new root-relative ferry trace path; documented the Docker ferry demo command in `docs/RUNNING.md`.
+- Verification / pending: `bash -n scripts/run-docker.sh` and `git diff --check` passed. On OMNeT++ 6.4.0 / INET 4.6.0, capped 1-second Cmdenv checks passed for HarbourClear, HarbourObstructionInterference, HarbourScheduledFerryQuiet (using a temporary demo-route overlay), HarbourFerry90MinuteDemo, both 30-day Harbour configs, and AntiSubmarineMobileReporting. Docker, Podman, Buildah, and Nerdctl are unavailable here, so container build/run remains unverified. HarbourScheduledFerry still requires the user-provided `ferry-route.bm`.
+
+## 2026-11-11T13:33:33-05:00
+- Model: GPT-6
+- Request: Fix the ferry demo still failing to open its trace in the GUI.
+- Completed: Added `ScheduledBonnMotionMobility` in `src/underwaterharbor/objects/ScheduledFerryNoise.cc` and `src/underwaterharbor/objects/TargetObject.ned` to resolve trace filenames relative to the active INI file before INET reads them; changed ferry trace values in `simulations/HarbourProtection/omnetpp.ini` to scenario-relative filenames and corrected path instructions in `docs/ACOUSTIC_BATTERY_NETWORK.md` and `docs/RUNNING.md`.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourFerry90MinuteDemo`, run 0, passed from both repository-root and `simulations` working directories; full 5400 s run from `simulations` logged both crossings and reached the time limit without a missing-file error. Qtenv loaded the NED and image files, then the 15 s timeout closed it before visual inspection; the matching Cmdenv run validated network initialization. `git diff --check` passed.
+
+## 2026-11-11T13:54:55-05:00
+- Model: GPT-6
+- Request: Make Harbour Protection send alert reports every 30 seconds, including negative detection checks, while retaining 20-minute status reports.
+- Completed: Updated `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.h`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc`, `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`, and `src/common/packets/AcousticNodeAlert.msg`. Every completed sensor window now creates an alert; `detectionCount` is 1 for positive detection and 0 otherwise, and terminal records include `detected=YES/NO`. Status interval remains configured at 1200 s.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourFerry90MinuteDemo`, run 0, seeds 12345/12346, completed at 5400 s; ferry crossings logged at 0 s and 3600 s. Terminal CSV contained both positive and negative alert reports (89 YES, 137 NO received in Cmdenv log) and 233 total received packets. `git diff --check` passed. Qtenv visual check remains pending; report reception is still subject to the configured 50% receiver packet-error rate.
+
+## 2026-11-11T14:00:51-05:00
+- Model: GPT-6
+- Request: Ensure the boat emits only during its 30-minute crossings and remains silent during its 30-minute stop.
+- Completed: Updated `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.h`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc`, `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`, and `src/common/packets/AcousticNodeAlert.msg`. Passive checks now consult INET 4.6.0 `NoiseSource::getTransmissionInProgress()` and include `sourceActive=YES/NO` in alert payloads; inactive checks report zero received source level and cannot detect the boat.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourFerry90MinuteDemo`, run 0, seeds 12345/12346, completed at 5400 s. The received terminal CSV contained 187 silent reports in the 1800–3600 s stop interval and zero positive reports while inactive; the return crossing had 22 active reports and two positive detections received. `git diff --check` passed. Qtenv visual check remains pending; terminal reception remains subject to the configured packet-error rate.
+
+## 2026-11-12T16:56:50-05:00
+- Model: GPT-6
+- Request: Remove the sensor's direct knowledge of the ferry position and activity; keep alerts every 30 seconds and status reports every 20 minutes, with simple local detection logging.
+- Completed: Updated `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.h`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc`, `src/underwaterharbor/acoustic/AcousticModules.cc`, `src/underwaterharbor/acoustic/AcousticModules.ned`, `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`, `src/common/packets/AcousticNodeAlert.msg`, and `simulations/HarbourProtection/omnetpp.ini`. The sensor now measures received power at its own radio, detects when the 1-second mean is at least 65 nW and a signal is present for at least 0.5 s, and records per-window power, signal-present time, and decision vectors. Removed target position/activity reads and `sourceActive` from alert payloads. Kept the 1 km Qtenv ring as an explicitly illustrative guide. Version-sensitive API choice: local INET 4.6.0 `IRadioMedium` arrival signals and `IReception` interface; official INET 4.6 Physical Layer guide: https://inet.omnetpp.org/docs/users-guide/ch-physicallayer.html (accessed 2026-11-12).
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourFerry90MinuteDemo`, run 0, seeds 12345/12346, completed at 5400 s. Every battery generated 180 alerts and 5 status reports and transmitted 185 reports (node a transmitted 231 including forwards); 180 sensor checks ran per node. Sensor vectors recorded 119 positive decisions outbound, 1 immediately after the 1800 s arrival (received propagation tail), and 296 on the return. The terminal received 226 alerts and 7 statuses; no positive alert arrived in this run, so delivery of positive alerts is not verified because packet errors/interference can drop them. `git diff --check` passed. Qtenv visual validation pending.
+
+## 2026-11-12T16:57:41-05:00
+- Model: GPT-6
+- Request: Correct the no-signal sentinel description in the alert schema and complete the file/action list for the prior detector change.
+- Completed: Updated `src/common/packets/AcousticNodeAlert.msg` to document -2000 deci-dBm as the no-signal sentinel; appended this correction to `AIUSE.md`.
+- Verification / pending: Documentation-only schema comment correction; `git diff --check` pending final handoff.
+
+## 2026-11-12T16:58:12-05:00
+- Model: GPT-6
+- Request: Record the final validation status for the Harbour passive detector change.
+- Completed: Appended this verification update to `AIUSE.md`.
+- Verification / pending: `git diff --check` passed; the comment-only schema edit does not change generated code. Final debug build and 5400 s simulation are recorded in the preceding entry; Qtenv remains pending.
+
+## 2026-11-14T13:02:00-05:00
+- Model: GPT-6
+- Request: Record acoustic noise continuously, show message and boat signal power changes, and label delivered detections in terminal logs.
+- Completed: Updated `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc`, `src/underwaterharbor/acoustic/AcousticModules.ned`, `src/underwaterharbor/terminal/TerminalCorrelationApp.cc`, and `simulations/HarbourProtection/omnetpp.ini`; appended this entry to `AIUSE.md`. Sensors now sample one-second mean power including INET's configured background noise, emit noise/presence/detection vectors, and generate a 30-second alert from the latest sample. Terminal CSV and message content use `boatDetected=YES/NO`. Source API checked against installed INET 4.6.0 headers (`IsotropicScalarBackgroundNoise::getPower`, `IRadioMedium` arrival signals); official INET Physical Layer guide: https://inet.omnetpp.org/docs/users-guide/ch-physicallayer.html (accessed 2026-11-14).
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourFerry90MinuteDemo`, run 0, seeds 12345/12346, completed at 5400 s using `opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c HarbourFerry90MinuteDemo -r 0 --result-dir=/tmp/harbour-continuous-noise'`. Every node recorded 5400 power samples at a quiet baseline of -61.87 dBm; vectors showed 3599 positive outbound decisions, one at 1801 s during the arrival propagation tail, and 8994 positive return decisions. Every node generated 180 alerts and 5 statuses; node a transmitted 231 frames including forwards and other nodes 185 each. Terminal received 226 alerts and 7 statuses, with no positive alert delivered under the configured packet-error/interference conditions. `git diff --check` passed. Qtenv visual validation pending.
+
+## 2026-11-15T14:02:35-05:00
+- Model: GPT-6
+- Request: Keep 50% PER independently at each hop, make boat interference minor, and have some positive detection alerts reach the terminal.
+- Completed: Updated only the `HarbourFerry90MinuteDemo` settings in `simulations/HarbourProtection/omnetpp.ini`: boat-noise source level/power to 163 dB / 0.012977 W, battery and router acoustic transmitter power to 50 mW. Kept the shared radio-medium PER at 0.5. The INET 4.6.0 Physical Layer guide describes reception success as depending on reception power, bandwidth, modulation, interference, and the receiver error model: https://inet.omnetpp.org/docs/users-guide/ch-physicallayer.html (accessed 2026-11-15).
+- Verification / pending: Configured run `HarbourFerry90MinuteDemo`, run 0, OMNeT++ 6.4.0 / INET 4.6.0, seeds 12345/12346, 5400 s, completed using `opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c HarbourFerry90MinuteDemo -r 0 --result-dir=/tmp/harbour-mild-interference-final'`. All seven nodes generated 180 alerts and 5 status reports; the terminal received 505 alerts and 17 statuses, including 26 `boatDetected=YES` alerts from node e out of 60 locally positive alert samples there. A quiet control with the same transmitter powers and seeds delivered 563 alerts, so the configured boat noise reduced terminal alert delivery by 58/563 (10.3%) in this run. `packetErrorRate` remained 0.5. `git diff --check` passed. Qtenv validation pending; one run per setting is deterministic evidence for this seed, not a general statistical estimate.
+
+## 2026-11-15T15:51:28-05:00
+- Model: GPT-6
+- Request: Make local acoustic disturbance detections easy to find even when alert packets are lost; keep the threshold detector and existing alert and packet-loss behavior.
+- Completed: Updated `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc`, `src/underwaterharbor/acoustic/AcousticModules.ned`, and `simulations/HarbourProtection/omnetpp.ini`. Each sensor now writes every positive one-second sample to its own `sensor-detections-<node>.csv` in the result directory and prints `LOCAL_DISTURBANCE START/CLEAR` on state changes. Existing threshold, 30-second alerts, and per-hop loss configuration were not changed.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourFerry90MinuteDemo`, run 0, seeds 12345/12346, 5400 s, completed to `/tmp/harbour-local-detection-log`. Seven node CSVs were created; node e had 1,800 positive samples, a had 12, b had 7, and c/d/f/g had none. The run generated 180 alerts and 5 status reports per battery node; the terminal log had 26 `boatDetected=YES` alerts. `git diff --check` passed. Qtenv remains pending. The energy threshold can also be crossed by sufficiently strong received network traffic, so a local positive is evidence of acoustic energy above threshold, not a source-identified boat.
+
+## 2026-11-15T19:13:01-05:00
+- Model: GPT-6
+- Request: Remove node-owned detection CSVs and ensure sensors clearly detect the ferry while it moves and clear while it is stopped.
+- Completed: Removed the sensor CSV output and configuration. Updated `src/underwaterharbor/objects/ScheduledFerryNoise.cc` and `src/underwaterharbor/objects/TargetObject.ned` so moving-ferry noise is emitted as one-second transmissions at interpolated route positions. Updated `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc` and `src/underwaterharbor/acoustic/AcousticModules.ned` to keep total acoustic-power vectors (including packets), add a packetless disturbance-power vector, and base local detection on the disturbance component. Set the Harbour ferry demo threshold to 10 nW in `simulations/HarbourProtection/omnetpp.ini`; 30-second alerts and 50% per-hop PER remain configured as before. This entry corrects the prior entry's local-CSV implementation; sensors no longer write detection CSVs.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourFerry90MinuteDemo`, run 0, seeds 12345/12346, 5400 s, completed to `/tmp/harbour-moving-noise-final`. The `.vec` file showed positive detector samples at every node during both moving legs: a 276/248, b 117/126, c 502/489, d 373/390, e 300/311, f 375/380, g 506/492; during the stopped interval there were no positives after t=1801 s, the propagation tail following the t=1800 s arrival. All seven nodes generated 180 alerts and 5 statuses; terminal received 523 alerts and 14 statuses, including 36 positive detection alerts. No sensor-owned CSV was created. `git diff --check` passed on changed implementation/configuration files; a repository-wide check still reports pre-existing trailing whitespace in `src/common/propagation/AcousticPathLoss.cc`. Qtenv remains pending.
+
+## 2026-11-15T21:39:56-05:00
+- Model: GPT-6
+- Request: Add short Javadoc-style comments to handwritten methods and exclude generated files.
+- Completed: Added concise method comments to handwritten C++ helpers, callbacks, and utility methods in `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.cc`, `src/underwaterharbor/acoustic/AcousticPassiveSensorApp.h`, `src/underwaterharbor/acoustic/AcousticCoverageVisualizer.cc`, `src/underwaterharbor/acoustic/AntiSubmarineApp.cc`, and `src/underwaterharbor/objects/ScheduledFerryNoise.cc`; retained existing comments and did not edit generated `_m` packet files.
+- Verification / pending: Documentation-only changes; no build or simulation run. Reviewed the targeted diff for comment placement and ran `git diff --check` on the changed documentation/source files.
+
+## 2026-11-15T21:41:02-05:00
+- Model: GPT-6
+- Request: Correct the verification note for the method-comment update.
+- Completed: Appended this correction; the earlier entry overstated the whitespace-check result.
+- Verification / pending: `git diff --check` reports two trailing spaces in the pre-existing `getAcousticMessageType` comment in `src/underwaterharbor/acoustic/AcousticModules.cc`; those lines were not changed. No build or simulation was run for this documentation-only update.
+
+## 2026-11-15T21:47:19-05:00
+- Model: GPT-6
+- Request: Revise method comments to match the requested detailed Javadoc style.
+- Completed: Expanded handwritten C++ method comments with concise descriptions and applicable `@param`, `@return`, `@throws`, and `@sideeffect` details across the acoustic, passive sensor, visualizer, AntiSubmarine, ferry-noise, terminal, and mobility modules. Generated packet files remain excluded.
+- Verification / pending: `git diff --check` passed for the documentation/source files reviewed. No build or simulation was run because this update changes comments only.
+
+## 2026-11-15T21:55:24-05:00
+- Model: GPT-6
+- Request: Remove all `@sideeffect` tags from method comments.
+- Completed: Removed the tag from handwritten C++ comments under `src/`; retained each description as plain comment text. Generated `_m` files were excluded.
+- Verification / pending: `rg` found no remaining `@sideeffect` tags under `src/`. `git diff --check` reports a trailing space in an existing changed line of `src/common/propagation/AcousticPathLoss.cc`; this unrelated line was not edited. No build or simulation was run.
+
+## 2026-11-15T22:42:10-05:00
+- Model: GPT-6
+- Request: Separate AntiSubmarine sources into `src/antisubmarine`, HarbourProtection sources into `src/underwaterharbour`, and keep shared sources in `src/common`.
+- Completed: Moved AntiSubmarine app, NED, and circular mobility files into `src/antisubmarine`; moved HarbourProtection modules, router, ferry/target, terminal, and acoustic message definitions into `src/underwaterharbour`; retained the radio medium and acoustic path-loss implementation under `src/common`. Renamed the NED/C++ namespaces and updated simulation imports, includes, INI type names, package declarations, and `src/makefrag`. Moved the ignored generated message outputs beside their HarbourProtection `.msg` definitions.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 and INET 4.6.0 after regenerating the ignored Makefile. Zero-duration Cmdenv startup checks for `AntiSubmarineMobileReporting` and `HarbourFerry90MinuteDemo`, run 0, both constructed and initialized successfully. Command used `opp_env run inet-4.6.0` with `make -C src MODE=debug -j2`, followed by both configs using `--sim-time-limit=0s`; result files are in `/tmp/antisubmarine-layout-check` and `/tmp/underwaterharbour-layout-check`. Qtenv was not exercised. The tracked debug executable was restored to its pre-build contents. `git diff --check` passed for moved sources and updated references.
+
+## 2026-11-16T00:57:06-05:00
+- Model: GPT-6
+- Request: Remove `numAcousticInterfaces` from the HarbourProtection routers.
+- Completed: Removed the parameter and its conditional guards from `src/underwaterharbour/nodes/AcousticReadyRouter.ned`, making the acoustic radio, gateway, and connections unconditional; removed the router assignment from `simulations/HarbourProtection/omnetpp.ini`.
+- Verification / pending: No `numAcousticInterfaces` references remain under `src` or `simulations`. `git diff --check` passed for the changed files. HarbourProtection `HarbourFerry90MinuteDemo`, run 0, OMNeT++ 6.4.0 / INET 4.6.0, initialized successfully under Cmdenv and stopped at 0 s using `--sim-time-limit=0s`; output is in `/tmp/harbour-no-interface-switch-check`. Qtenv not exercised.
+
+## 2026-11-16T01:01:25-05:00
+- Model: GPT-6
+- Request: Move duplicated CSV escaping and byte-to-hex formatting into shared code and reuse it from both simulations.
+- Completed: Added `src/common/format/TextEncoding.h` and `.cc` with shared `csvEscape` and `bytesToHex`; removed both local implementations from `src/antisubmarine/acoustic/AntiSubmarineApp.cc` and `src/underwaterharbour/terminal/TerminalCorrelationApp.cc`. Kept AntiSubmarine's `<iomanip>` include for its remaining precision formatting.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 / INET 4.6.0 after regenerating the ignored Makefile. Zero-duration Cmdenv startup checks for `AntiSubmarineMobileReporting` and `HarbourFerry90MinuteDemo`, run 0, both completed successfully; outputs are under `/tmp/antisubmarine-common-format-check2` and `/tmp/harbour-common-format-check2`. The tracked debug executable was restored. `rg` confirms each helper now has only one implementation; `git diff --check` passed for the edited files. Qtenv was not exercised.
+
+## 2026-11-16T01:21:41-05:00
+- Model: GPT-6
+- Request: Refactor AntiSubmarine to create and forward the shared typed `AcousticNodeStatus`, preserving payload sizes, IDs, timestamps, routing, and CSV output; verify both scenarios.
+- Completed: AntiSubmarine now inserts the typed status chunk with the existing 60 B/180 B length and reads its fields for CSV encoding. Updated shared status documentation/includes and `docs/ANTISUBMARINE_SCENARIO.md` with the payload compatibility and verification record.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 and INET 4.6.0. `AntiSubmarineMobileReporting`, run 0, seeds 12345/12346, 600 s: 473 packet-hop records (262 60 B, 211 180 B); hop and terminal CSVs matched the pre-change baseline byte-for-byte and scalar records matched. `HarbourFerry90MinuteDemo`, run 0 to 5400 s: terminal CSV and scalar records matched baseline. Qtenv not exercised. `git diff --check` passes for this change's documentation; it still reports an existing trailing space in `src/common/propagation/AcousticPathLoss.cc`, left untouched.
+
+## 2026-11-16T12:11:28-05:00
+- Model: GPT-6
+- Request: Add broadcast-based AntiSubmarine report forwarding with progress checks, ALOHA duplicate suppression, and an Ethernet-connected terminal while preserving report payloads, timing, and metrics.
+- Completed: Updated `src/antisubmarine/acoustic/AntiSubmarineApp.cc` and `src/antisubmarine/acoustic/AntiSubmarineModules.ned` for broadcast forwarding, carried sender positions, per-node duplicate/loop protection, fixed 5 s ALOHA backoff, and UDP relay handoff. Updated `simulations/AntiSubmarine/AntiSubmarineNetwork.ned`, `simulations/AntiSubmarine/omnetpp.ini`, `docs/ANTISUBMARINE_SCENARIO.md`, and `docs/RUNNING.md` for the terminal topology, behavior, and verification notes.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 and INET 4.6.0. `AntiSubmarineMobileReporting`, run 0, seeds 12345/12346, 120 s: 48 acoustic sends, 142 receiver copies, 21 generated 60 B reports, 20 generated 180 B reports, and 6 unique terminal deliveries (3 per size); CSV checks found no repeated send by the same node and no non-broadcast send. `HarbourClear`, run 0, completed a zero-duration Cmdenv startup check. Qtenv loaded the AntiSubmarine network and images, then timed out before normal shutdown; visual placement remains uninspected. Targeted `git diff --check` passed.

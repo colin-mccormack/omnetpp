@@ -1,8 +1,8 @@
-package underwaterharbor.nodes;
+package underwaterharbour.nodes;
 
 import inet.node.inet.Router;
 import inet.physicallayer.wireless.apsk.packetlevel.ApskScalarRadio;
-import underwaterharbor.acoustic.AcousticGatewayApp;
+import underwaterharbour.acoustic.AcousticGatewayApp;
 
 //
 // An INET router with an optional custom-acoustic gateway. The gateway accepts
@@ -11,7 +11,6 @@ import underwaterharbor.acoustic.AcousticGatewayApp;
 module AcousticReadyRouter extends Router
 {
     parameters:
-        int numAcousticInterfaces = default(0);
         double acousticX @unit(m) = default(0m);
         double acousticY @unit(m) = default(0m);
         double acousticZ @unit(m) = default(0m);
@@ -28,22 +27,22 @@ module AcousticReadyRouter extends Router
     gates:
         input acousticRadioIn @loose; // Allow unconnected input gates
     submodules:
-        acousticRadio: ApskScalarRadio if numAcousticInterfaces > 0 {
+        acousticRadio: ApskScalarRadio {
             parameters:
                 radioMediumModule = "^.^.radioMedium";
                 antenna.mobilityModule = "^.^.mobility";
                 initialRadioMode = "transceiver";
                 receiver.ignoreInterference = false;
         }
-        acousticGateway: AcousticGatewayApp if numAcousticInterfaces > 0 {
+        acousticGateway: AcousticGatewayApp {
             parameters:
                 destination = parent.gatewayDestination;
                 destPort = parent.gatewayDestPort;
                 @display("p=100,100;i=block/app");
         }
     connections allowunconnected:
-        acousticRadioIn --> acousticRadio.radioIn if numAcousticInterfaces > 0;
-        acousticRadio.upperLayerOut --> acousticGateway.acousticIn if numAcousticInterfaces > 0;
-        acousticGateway.socketOut --> at.in++ if numAcousticInterfaces > 0;
-        acousticGateway.socketIn <-- at.out++ if numAcousticInterfaces > 0;
+        acousticRadioIn --> acousticRadio.radioIn;
+        acousticRadio.upperLayerOut --> acousticGateway.acousticIn;
+        acousticGateway.socketOut --> at.in++;
+        acousticGateway.socketIn <-- at.out++;
 }

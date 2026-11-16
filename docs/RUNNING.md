@@ -8,12 +8,21 @@ building or running it.
 
 Your desktop path is Ubuntu 26.04 on WSL 3 with WSLg. WSLg sets the
 `DISPLAY` and `WAYLAND_DISPLAY` variables; leave them as WSL sets them. In a
-WSL terminal, go to the project and start the pinned environment:
+WSL terminal, go to the project and rebuild the debug executable after
+changing source or NED files. This also ensures the custom acoustic path-loss
+module is registered in the executable:
+
+```sh
+cd ~/default_workspace/workspace/omnetpp
+opp_env run inet-4.6.0 -c 'cd src && make MODE=debug -j2'
+```
+
+Then start the pinned environment and open HarbourProtection in Qtenv:
 
 ```sh
 cd ~/default_workspace/workspace/omnetpp
 mkdir -p simulations/Results/HarbourProtection/HarbourClear-Run0
-opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp -u Qtenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c HarbourClear -r 0 --result-dir=Results/HarbourProtection/HarbourClear-Run0'
+opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Qtenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c HarbourClear -r 0 --result-dir=Results/HarbourProtection/HarbourClear-Run0'
 ```
 
 Choose a different named configuration after `-c` to run another experiment.
@@ -25,7 +34,7 @@ For the AntiSubmarine baseline in Qtenv, select its INI and configuration:
 
 ```sh
 mkdir -p simulations/Results/AntiSubmarine/AntiSubmarineMobileReporting-Run0
-opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp -u Qtenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineMobileReporting -r 0 --result-dir=Results/AntiSubmarine/AntiSubmarineMobileReporting-Run0'
+opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Qtenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineMobileReporting -r 0 --result-dir=Results/AntiSubmarine/AntiSubmarineMobileReporting-Run0'
 ```
 
 This scenario uses the same shared acoustic medium settings as HarbourProtection
@@ -66,6 +75,17 @@ For HarbourProtection, choose its INI and a configuration defined there:
 ./scripts/run-docker.sh HarbourProtection/omnetpp.ini HarbourClear 0
 ```
 
+The ferry demonstration uses the same launcher and the included route file:
+
+```sh
+./scripts/run-docker.sh HarbourProtection/omnetpp.ini HarbourFerry90MinuteDemo 0
+```
+
+The ferry mobility resolves its trace relative to the scenario INI file, so it
+works regardless of whether the process starts in the project root or the
+`simulations` directory. The full-schedule configurations still require
+`simulations/HarbourProtection/ferry-route.bm` to be supplied.
+
 The image contains a source snapshot. You can switch between the scenarios and
 their existing configurations by changing those arguments without rebuilding
 the image. Rebuild after editing source, NED, message, or INI files.
@@ -84,6 +104,19 @@ the optional `--result-dir` keeps its `.sca` and `.vec` files on disk. Docker
 results go to `simulations/Results/<Scenario>/<Config>-Run<run>/`, the same
 directory structure used by Qtenv. `cmdenv.log`, `.sca`, and `.vec` files are
 kept together for each run.
+AntiSubmarine also writes `<Config>-<run>-packet-hops.csv` into the same
+result directory. Each row captures one app-level send or receive copy and the
+complete modeled status payload as hex. The corresponding `PACKET_HOP` line is
+available in Cmdenv output, Qtenv's **Log** view, and Docker's `cmdenv.log`.
+The AntiSubmarine Ethernet terminal writes accepted reports to
+`terminal-messages.csv` with
+decoded fields and full payload hex; its `TERMINAL_MESSAGE` line appears in the
+same log views. AntiSubmarine sets `cmdenv-express-mode = false` and the
+Cmdenv log level to `info` so those `EV_INFO` lines are visible. In Qtenv,
+start the simulation and open the **Log** view (or right-click a module and
+choose **Component log**) to follow them.
+For the default AntiSubmarine run, inspect
+`simulations/Results/AntiSubmarine/AntiSubmarineMobileReporting-Run0/AntiSubmarineMobileReporting-0-packet-hops.csv`.
 The example paths are ignored by Git so raw results stay local. Copy the
 directory you want to keep or share it with the project revision and INI file.
 

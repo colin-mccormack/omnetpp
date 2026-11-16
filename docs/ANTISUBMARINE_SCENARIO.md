@@ -3,8 +3,8 @@
 ## Purpose and scope
 
 This baseline measures delivery of periodic status reports from seven moving
-underwater acoustic nodes to a fixed surface collection point through a fixed
-underwater relay. It is the first mobile-reporting slice of the anti-submarine
+underwater acoustic nodes to a fixed terminal host through a fixed underwater
+relay and an Ethernet link. It is the first mobile-reporting slice of the anti-submarine
 scenario. It does not model target detection, classification, or response.
 
 The simulation network is `AntiSubmarineNetwork` and its baseline is
@@ -38,10 +38,10 @@ accessed 2026-11-06.
 
 ## Topology, coordinates, and movement
 
-There are seven mobile nodes, one separate fixed relay at `(1700, 600, -100)` m,
-and a fixed collection point at `(1700, 600, 0)` m. The relay forwards reports
-over the same acoustic medium directly to the surface point. The maximum
-logical link distance is 5 km in three dimensions.
+There are seven mobile nodes, one fixed relay at `(1700, 600, -100)` m, and a
+terminal host at `(1700, 600, 0)` m. The relay hands decoded reports to that
+host over a direct `Eth100M` Ethernet link using UDP. The maximum logical
+acoustic link distance is 5 km in three dimensions.
 
 Mobile starting positions reuse the HarbourProtection battery coordinates,
 scaled so the farthest pair is 30 km apart and translated to center that pair
@@ -66,28 +66,74 @@ Version-matched references checked 2026-11-06:
 
 Each mobile generates a 60-byte status report every 60 seconds, beginning at
 time zero. The four faster mobiles also generate a 180-byte report every 30
-seconds, beginning at time zero. Reports enter a FIFO queue. At each report
-generation, the node retries the queue head if it previously had no route.
-Mobile forwarding selects an in-range neighbor (at most 5 km away) that is
-strictly closer to the relay, choosing the candidate closest to the relay. If
-the relay itself is within range, it is the closest next hop. The relay sends
-each received report directly to the collection point.
+seconds, beginning at time zero. Every report is broadcast acoustically. A
+mobile forwards a successfully decoded report only when its own current
+three-dimensional distance to the relay is strictly less than the sender
+position carried in that transmission. A node does not inspect other mobile
+positions. The relay accepts each unique decoded report and hands it to the
+terminal host over UDP and Ethernet.
 
-Medium access is pure ALOHA: each node transmits as soon as its local radio is
-available, without carrier sensing, slots, acknowledgments, or retransmission
-after a lost radio copy. Simultaneous starts are allowed by setting INET's
-`sameTransmissionStartTimeCheck` to `ignore`. A receiver applies the configured
-30% packet-error probability independently to each copy it receives; PHY
-error-marked frames are also discarded. A frame delivered to a non-addressed
-receiver is discarded. This is an initial routing and reporting model, not a
-complete MAC or reliable transport protocol.
+Originators and eligible forwarders use unslotted ALOHA: each draws an
+independent uniform delay from 0 to 5 seconds before transmitting, without
+carrier sensing, slots, acknowledgments, or retransmission after a lost copy.
+The configured 30% packet-error probability is independently applied at each
+receiver, and PHY error-marked frames are discarded. Each node records report
+identities and ignores repeats. While waiting to forward, it cancels its
+pending copy if it overhears that report from a sender at least as close to
+the relay as itself. This suppression uses overheard broadcasts only; mobile
+nodes do not communicate directly. Random backoff and suppression reduce
+duplicate transmissions but cannot prevent all collisions or duplicates.
+Strict distance progress and per-node duplicate state prevent forwarding
+loops.
+
+### Status payload bytes and hop logging
+
+AntiSubmarine status reports carry the shared typed `AcousticNodeStatus`
+`FieldsChunk`, with `nodeId` and `sentAt` set when the report is created. Its
+modeled chunk length remains 60 B or 180 B; the separate radio header is 1 B.
+The CSV representation remains compatible with earlier runs: two ASCII bytes
+for `nodeId` (`n0`–`n6`), then the timestamp rounded to signed nanoseconds and
+encoded big-endian in eight bytes, then zero padding to the modeled payload
+length. The CSV `payload_hex` column contains those application payload bytes,
+excluding the radio header.
+
+Each app-level broadcast and each packet copy delivered to an app is recorded
+as a CSV row, including copies later rejected for a PHY/PER error. A send row
+is written immediately before the app submits the frame to its radio; a
+receive row is written when the app receives the radio's frame copy. A report
+lost before any app receives it has a send row but no receive row. The same
+event and payload are printed with OMNeT++ `EV_INFO` as
+`PACKET_HOP`.
+
+The output is `${resultdir}/${configname}-${runnumber}-packet-hops.csv`.
+Accepted reports at the terminal host are also written to
+`${resultdir}/terminal-messages.csv` with their decoded ID, sequence, send time,
+payload length, and complete payload hex. The existing CSV schema is retained;
+AntiSubmarine-only battery and detection fields are empty.
+Docker's `/results` mount maps both CSVs into the host run directory. The
+packet-hop CSV columns
+are event time in seconds, event, node, from/to node paths, source ID,
+sequence, payload length in bytes, decoded payload ID, send time in
+nanoseconds, and full payload hex. In Qtenv, inspect the **Log** view; in
+Cmdenv, inspect the terminal output; Docker captures the same log in
+`cmdenv.log`. To inspect the first rows of the default run:
+
+```sh
+head -5 simulations/Results/AntiSubmarine/AntiSubmarineMobileReporting-Run0/AntiSubmarineMobileReporting-0-packet-hops.csv
+```
+
+The payload hex begins with the ASCII node ID and the 8-byte big-endian
+nanosecond timestamp. For example, `n0` at time zero starts
+`6e300000000000000000`; the remainder is zero padding. Use the CSV's
+`payload_sent_at_ns` integer column when importing into spreadsheets, which
+may round large integers represented as hex.
 
 ## Reproducibility and measurements
 
 The baseline runs for 3 days with no warm-up, run number 0, two Mersenne
 Twister RNG streams seeded with 12345 and 12346. INET path-loss variation uses
-RNG stream 1; model heading and packet-error draws use OMNeT++'s default stream
-0. The expected generated counts over the inclusive t=0 to t=259200 s interval
+RNG stream 1; model heading, packet-error, and ALOHA-backoff draws use
+OMNeT++'s default stream 0. The expected generated counts over the inclusive t=0 to t=259200 s interval
 are 30,247 60-byte reports and 34,564 180-byte reports, 64,811 total.
 
 Recorded metrics are:
@@ -95,15 +141,16 @@ Recorded metrics are:
 - `status60PacketsGenerated` and `status180PacketsGenerated`: emitted reports,
   in packets, from each mobile app.
 - `reportsReceivedAtRelay`: reports accepted by the relay, in packets.
-- `reportsForwardedByRelay`: reports submitted to the relay radio, in packets.
-- `collectorReportsReceived`: reports accepted at the surface collection
-  point, in packets.
-- `endToEndDelay`: generation-to-collection time for accepted reports, in
-  seconds; the collection-point vector and mean are recorded.
+- `reportsForwardedByRelay`: unique reports handed from relay to terminal via
+  UDP, in packets.
+- `collectorReportsReceived`: unique reports accepted by the Ethernet terminal
+  host, in packets.
+- `endToEndDelay`: generation-to-terminal time for accepted reports, in
+  seconds; the terminal vector and mean are recorded.
 - `receiverPerDrops` and `phyErrorDrops`: rejected receiver copies, in frames.
   These count copies at each receiver and are not unique end-to-end reports.
-- `reportsStillQueuedAtStop`: reports still waiting in each mobile or relay
-  FIFO at the stop time, in packets.
+- `reportsStillQueuedAtStop`: reports still waiting in a FIFO or ALOHA backoff
+  at the stop time, in packets.
 
 Delivery ratio is derived as `collectorReportsReceived / 64811`; the numerator
 counts unique reports because each report has one selected next hop per stage.
@@ -144,6 +191,113 @@ baseline only and are not an estimate of real-world system reliability.
   aborted in OMNeT++ unit-conversion initialization. Relinking against the
   installed `libINET_dbg.so` resolved startup; only the debug-linked executable
   was used for the verification runs listed above.
+
+### Payload-logging verification addendum (2026-11-09)
+
+Build used OMNeT++ 6.4.0 and INET 4.6.0:
+`opp_env run inet-4.6.0 -c 'cd src && make MODE=debug TARGET_DIR=/tmp TARGET_NAME=omnetpp_antisubmarine_logging2 LIBS="-L../../inet-4.6.0/src -lINET_dbg" -j2'`.
+Cmdenv ran `AntiSubmarineMobileReporting`, run 0, seed streams 12345/12346,
+with a 120 s stop override and output in
+`/tmp/antisubmarine-packet-log-final`. The run completed at t=120 s after
+1,243 events. Its packet-hop CSV contains 73 rows (19 sends, 54 received
+copies); the terminal CSV contains 2 accepted reports, matching
+`collectorReportsReceived = 2` in the `.sca`. A payload check decoded every
+hex value and confirmed its byte count, two-byte ASCII ID, signed big-endian
+nanosecond timestamp, and zero padding (75 rows checked, zero mismatches).
+The Cmdenv log contains both `PACKET_HOP` and `TERMINAL_MESSAGE` entries.
+
+Cmdenv used `cmdenv-express-mode = false` and `**.cmdenv-log-level = info`;
+express mode suppresses the module `EV_INFO` payload lines. A verbose run with
+the default trace log level hit an existing simtime range error in INET radio
+processing at t=0; the configured info-level run completed. Qtenv and Docker
+were not exercised for this change. Docker is not installed in this
+environment. Follow the run steps in `docs/RUNNING.md`; rebuild the container
+after source changes before expecting the CSV/log output there.
+
+Version-matched references checked 2026-11-09: OMNeT++ 6.4.0 [TicToc
+logging tutorial](https://docs.omnetpp.org/6.4/tutorials/tictoc/part3) for
+`EV_INFO` and runtime log display; INET 4.6.0 [Developer's Guide: Working with
+Packets](https://inet.omnetpp.org/docs/developers-guide/ch-packets.html) for
+typed packet chunks and modeled chunk lengths.
+
+### Typed status payload refactor verification (2026-11-16)
+
+`AcousticNodeStatus.msg` is shared under `src/common/packets`. AntiSubmarine
+now creates and forwards that typed chunk; its CSV log adapter reconstructs
+the established byte representation without changing CSV columns. Harbour-
+Protection continues to use the same typed chunk and its existing 20 B length.
+
+Build used OMNeT++ 6.4.0 and INET 4.6.0. The deterministic comparison used
+`AntiSubmarineMobileReporting`, seed set 12345/12346, run 0, through 600 s to
+exercise both 60 B and 180 B reports. The baseline and candidate
+`packet-hops.csv` and `terminal-messages.csv` files matched byte-for-byte.
+The 473 packet-hop records included 262 60 B rows and 211 180 B rows; their
+IDs, timestamps, hop events, and payload hex matched. Scalar records also
+matched. The `HarbourFerry90MinuteDemo`, run 0, completed to its 5400 s stop
+time with both binaries; its terminal CSV matched byte-for-byte and all scalar
+records matched. These comparisons cover the configured deterministic samples
+and do not establish behavior for every run or stochastic seed. Qtenv was not
+used because this change does not alter topology or GUI behavior.
+
+The source build command was:
+
+```sh
+opp_env run inet-4.6.0 -c "cd src && opp_makemake -f --deep -KINET_4_6_0_PROJ=../../inet-4.6.0 -DINET_IMPORT -I../../inet-4.6.0/src -L../../inet-4.6.0/src -lINET_dbg && make MODE=debug -j2"
+```
+
+Both run comparisons used Cmdenv, `-n .:../src:../../inet-4.6.0/src`, `-r 0`,
+and the config names above; AntiSubmarine also used `--sim-time-limit=600s`.
+The baseline executable was
+`/tmp/omnetpp-common-format-check2`; the rebuilt candidate was
+`/tmp/omnetpp-typed-status-candidate`. The AntiSubmarine logs and result files
+were written under `/tmp/antisub-typed-{baseline,candidate}-short`, and the
+HarbourProtection files under `/tmp/harbour-typed-{baseline,candidate}`.
+
+### Broadcast forwarding and Ethernet terminal verification (2026-11-16)
+
+AntiSubmarine reports now broadcast to all acoustic receivers. Each successfully
+decoding mobile compares its own and the relay's positions with the sender
+position in the frame. A uniform 0–5 s unslotted ALOHA delay is used by report
+originators and eligible forwarders. Hearing an equal-or-closer copy cancels a
+pending forward, and per-node report history prevents repeat forwarding. The
+receiver rechecks progress when its backoff expires so movement during the
+delay cannot reverse the hop. The 5 s window was confirmed by the user. Report
+sizes, report-generation intervals, node IDs, timestamps, and CSV columns
+remain unchanged. The fixed relay sends each accepted report over UDP and the
+direct Ethernet link to the terminal host.
+
+Build and runs used OMNeT++ 6.4.0 (build `260506-2cf25223fe`) and INET 4.6.0
+under WSL. `make MODE=debug -j2` completed after rebuilding
+`src/antisubmarine/acoustic/AntiSubmarineApp.cc`. Cmdenv ran
+`AntiSubmarineMobileReporting`, run 0, seeds 12345/12346, no warm-up, with a
+120 s stop override. The exact run command was:
+
+```sh
+opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineMobileReporting -r 0 --sim-time-limit=120s --result-dir=/tmp/antisubmarine-aloha-final'
+```
+
+The run generated 21 60 B and 20 180 B reports, recorded 48 acoustic sends
+and 142 receiver copies, and delivered 6 unique reports to the terminal (3 of
+each size). The terminal CSV and `.sca` both report 6 accepted reports. CSV
+checks found no repeated send of a report by the same node, all sends had
+destination `broadcast`, and all terminal report identities were unique. This
+is a deterministic smoke run, not a full three-day delivery estimate.
+
+`HarbourClear`, run 0, also initialized and completed a 0 s Cmdenv smoke run
+with the same OMNeT++/INET versions; output is in
+`/tmp/antisubmarine-harbour-smoke`. Qtenv loaded the AntiSubmarine NED model
+and image assets. Its 20 s launch check was stopped by `timeout` before normal
+shutdown; visual placement was not inspected, and the forced stop reported
+undisposed-message warnings. Qtenv should be opened using the steps in
+`docs/RUNNING.md` to inspect the acoustic relay and Ethernet terminal layout.
+
+Version-matched source references checked 2026-11-16: OMNeT++ 6.4.0
+[Simulation Manual](https://doc.omnetpp.org/omnetpp/manual/); INET 4.6.0
+[`Router.ned`](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/node/inet/Router.ned),
+[`StandardHost.ned`](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/node/inet/StandardHost.ned),
+[`Eth100M.ned`](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/node/ethernet/Eth100M.ned),
+and [`UdpSink`](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/applications/udpapp/UdpSink.cc)
+for the router, terminal-host, Ethernet, and UDP receive components.
 
 OMNeT++ INI includes are resolved relative to the including INI file in the
 installed 6.4.0 source (`src/envir/inifilereader.cc`, checked 2026-11-06).

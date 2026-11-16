@@ -91,6 +91,6 @@ class AcousticPathLoss : public inet::physicallayer::PathLossBase
 };
 
 } // namespace propagation
-} // namespace underwaterharbor
+} // namespace acousticcommon
 
 #endif

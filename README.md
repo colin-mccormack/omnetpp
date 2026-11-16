@@ -6,6 +6,20 @@ Colin McCormack, Carleton University
 
 ## WSL setup
 
+### Simplified
+```powershell
+opp_env
+```
+
+```sh
+cd ~/default_workspace/workspace
+opp_env shell omnetpp-latest
+cd ../omnetpp
+omnetpp
+```
+
+### Detailed
+
 The original Windows shortcut below opens the WSL distribution named
 `opp_env` at your Linux home directory. If your distribution has another name,
 check it with `wsl -l -v` and substitute that name:

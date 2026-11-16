@@ -1,4 +1,4 @@
-package underwaterharbor.acoustic;
+package underwaterharbour.acoustic;
 
 import inet.applications.contract.IApp;
 import inet.applications.udpapp.UdpSink;
@@ -19,6 +19,7 @@ simple BatteryAcousticApp
         @signal[framesTransmitted](type=long);
         @signal[framesReceiverPerDropped](type=long);
         @signal[framesPhyErrorDropped](type=long);
+        @signal[interferenceDetected](type=long);
         @signal[receivedSignalPowerDbm](type=double);
         @signal[minimumSnirDb](type=double);
         @signal[statusPacketsGenerated](type=long);
@@ -32,6 +33,7 @@ simple BatteryAcousticApp
         @statistic[framesTransmitted](title="locally TDMA-transmitted acoustic frames"; unit=frames; source=framesTransmitted; record=count);
         @statistic[framesReceiverPerDropped](title="receiver-PER-dropped acoustic copies"; unit=frames; source=framesReceiverPerDropped; record=count);
         @statistic[framesPhyErrorDropped](title="PHY-error-marked acoustic copies dropped"; unit=frames; source=framesPhyErrorDropped; record=count);
+        @statistic[interferenceDetected](title="node-detected PHY-error frames"; unit=frames; source=interferenceDetected; record=count);
         @statistic[receivedSignalPowerDbm](title="received acoustic signal power"; unit=dBm; record=vector);
         @statistic[minimumSnirDb](title="minimum acoustic SNIR"; unit=dB; record=vector);
     gates:
@@ -52,12 +54,12 @@ module BatteryAcousticNode
         int tdmaSlotCount = default(7);
         double batteryLifetime @unit(s) = default(30d);
         double statusReportInterval @unit(s) = default(1200s);
+        // Qtenv guide only; detections use locally measured received power.
         double sensingRadius @unit(m) = default(1km);
-        double listeningInterval @unit(s) = default(30s);
-        double listeningWindow @unit(s) = default(1s);
-        double ambientNoiseLevelDb @unit(dB) = default(90dB);
-        double detectionMarginDb @unit(dB) = default(20dB);
-        double minimumReceivedLevelDb @unit(dB) = default(110dB);
+        double noiseSampleInterval @unit(s) = default(1s);
+        double alertInterval @unit(s) = default(30s);
+        double detectionThresholdPower @unit(W) = default(65nW);
+        double minimumSignalPresentTime @unit(s) = default(500ms);
         @display("i=misc/listen;is=vs;t=Battery");
     gates:
         input radioIn @loose;
@@ -82,8 +84,8 @@ module BatteryAcousticNode
         }
         sensor: AcousticPassiveSensorApp {
             parameters:
-                checkInterval = parent.listeningInterval;
-                listeningWindow = parent.listeningWindow;
+                sampleInterval = parent.noiseSampleInterval;
+                alertInterval = parent.alertInterval;
         }
         radio: ApskScalarRadio {
             parameters:
@@ -110,6 +112,7 @@ simple AcousticGatewayApp extends SimpleModule like IApp
         @display("i=block/app;t=Acoustic gateway");
         @signal[framesReceiverPerDropped](type=long);
         @signal[framesPhyErrorDropped](type=long);
+        @signal[interferenceDetected](type=long);
         @signal[receivedSignalPowerDbm](type=double);
         @signal[minimumSnirDb](type=double);
         @signal[statusPacketsReceived](type=long);
@@ -124,6 +127,7 @@ simple AcousticGatewayApp extends SimpleModule like IApp
         @statistic[minimumSnirDb](title="minimum acoustic SNIR"; unit=dB; record=vector);
         @statistic[framesReceiverPerDropped](title="receiver-PER-dropped acoustic copies"; unit=frames; source=framesReceiverPerDropped; record=count);
         @statistic[framesPhyErrorDropped](title="PHY-error-marked acoustic copies dropped"; unit=frames; source=framesPhyErrorDropped; record=count);
+        @statistic[interferenceDetected](title="node-detected PHY-error frames"; unit=frames; source=interferenceDetected; record=count);
     gates:
         input acousticIn;
         input socketIn;
@@ -134,27 +138,36 @@ simple AcousticTerminalSink extends UdpSink
 {
     parameters:
         @class(AcousticTerminalSink);
+        string packetLogFile = default("");
         @signal[statusPacketsReceived](type=long);
         @signal[alertPacketsReceived](type=long);
         @signal[packetsPhyErrorDropped](type=long);
         @statistic[statusPacketsReceived](title="status packets received by terminal"; unit=packets; source=statusPacketsReceived; record=count);
         @statistic[alertPacketsReceived](title="alert packets received by terminal"; unit=packets; source=alertPacketsReceived; record=count);
         @statistic[packetsPhyErrorDropped](title="PHY-error-marked UDP packets dropped by terminal"; unit=packets; source=packetsPhyErrorDropped; record=count);
-        @signal[reportReceivedLevelDb](type=double);
-        @statistic[reportReceivedLevelDb](title="received level in passive detection report"; unit=dB; source=reportReceivedLevelDb; record=vector);
+        @signal[reportReceivedPowerDbm](type=double);
+        @statistic[reportReceivedPowerDbm](title="received power in passive detection report"; unit=dBm; source=reportReceivedPowerDbm; record=vector);
 }
 
 simple AcousticPassiveSensorApp
 {
     parameters:
         @class(AcousticPassiveSensorApp);
-        double checkInterval @unit(s) = default(30s);
-        double listeningWindow @unit(s) = default(1s);
+        double sampleInterval @unit(s) = default(1s);
+        double alertInterval @unit(s) = default(30s);
         @display("i=block/sensor;t=Passive acoustic sensor");
-        @signal[listeningChecks](type=long);
+        @signal[acousticNoiseSamples](type=long);
         @signal[acousticDetections](type=long);
-        @statistic[listeningChecks](title="completed passive listening windows"; unit=windows; source=listeningChecks; record=count);
+        @statistic[acousticNoiseSamples](title="one-second acoustic noise samples"; unit=samples; source=acousticNoiseSamples; record=count);
         @statistic[acousticDetections](title="positive passive acoustic detections"; unit=detections; source=acousticDetections; record=count);
+        @signal[acousticNoisePowerDbm](type=double);
+        @statistic[acousticNoisePowerDbm](title="one-second mean acoustic noise power including background"; unit=dBm; source=acousticNoisePowerDbm; record=vector);
+        @signal[acousticDisturbancePowerDbm](type=double);
+        @statistic[acousticDisturbancePowerDbm](title="one-second mean packetless acoustic disturbance power including background"; unit=dBm; source=acousticDisturbancePowerDbm; record=vector);
+        @signal[acousticSignalPresentSeconds](type=double);
+        @statistic[acousticSignalPresentSeconds](title="signal-present time in one-second sample"; unit=s; source=acousticSignalPresentSeconds; record=vector);
+        @signal[boatDetected](type=long);
+        @statistic[boatDetected](title="local acoustic disturbance detection decision"; unit=boolean; source=boatDetected; record=vector);
     gates:
         output detectionOut;
 }

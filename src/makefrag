@@ -1,1 +1,2 @@
 INCLUDE_PATH += -I$(INET_4_6_0_PROJ)/src
+OBJS += $O/underwaterharbour/objects/ScheduledFerryNoise.o

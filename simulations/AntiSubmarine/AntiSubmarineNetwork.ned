@@ -1,7 +1,12 @@
 package omnetpp.simulations.AntiSubmarine;
 
-import underwaterharbor.acoustic.AntiSubmarineAcousticNode;
+import antisubmarine.acoustic.AntiSubmarineAcousticNode;
+import antisubmarine.acoustic.AntiSubmarineRelay;
+import antisubmarine.acoustic.AntiSubmarineTerminalSink;
 import common.acoustic.UnderwaterRadioMedium;
+import inet.node.ethernet.Eth100M;
+import inet.node.inet.StandardHost;
+import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 
 network AntiSubmarineNetwork
@@ -17,24 +22,24 @@ network AntiSubmarineNetwork
                 role = "mobile";
                 @display("p=100,100;i=device/antennatower;is=vs");
         }
-        relay: AntiSubmarineAcousticNode {
+        relay: AntiSubmarineRelay {
             parameters:
-                role = "relay";
-                nodeId = "relay";
-                x = 1700m;
-                y = 600m;
-                z = -100m;
-                speed = 0mps;
                 @display("p=1100,650;i=device/router;t=Fixed relay");
         }
-        collectionPoint: AntiSubmarineAcousticNode {
+        terminalHost: StandardHost {
             parameters:
-                role = "collector";
-                nodeId = "collectionPoint";
-                x = 1700m;
-                y = 600m;
-                z = 0m;
-                speed = 0mps;
-                @display("p=1100,600;i=device/server;t=Surface collection point");
+                numEthInterfaces = 1;
+                hasUdp = true;
+                mobility.typename = "StationaryMobility";
+                mobility.initFromDisplayString = false;
+                mobility.initialX = 1700m;
+                mobility.initialY = 600m;
+                mobility.initialZ = 0m;
+                @display("p=1100,570;i=device/server;t=Ethernet terminal");
         }
+        configurator: Ipv4NetworkConfigurator {
+            @display("p=1950,1150;i=block/cogwheel;is=vs");
+        }
+    connections:
+        relay.ethg[0] <--> Eth100M <--> terminalHost.ethg[0];
 }
