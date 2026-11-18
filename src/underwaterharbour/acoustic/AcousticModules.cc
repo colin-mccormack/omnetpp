@@ -16,7 +16,7 @@
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
 #include "AcousticPassiveSensorApp.h"
-#include "../packets/AcousticNodeAlert_m.h"
+#include "../../common/packets/AcousticNodeAlert_m.h"
 #include "../../common/packets/AcousticNodeStatus_m.h"
 #include "../../common/packets/AcousticHopHistory.h"
 #include "../../common/format/NodeLabels.h"

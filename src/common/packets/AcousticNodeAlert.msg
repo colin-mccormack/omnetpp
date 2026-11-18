@@ -1,7 +1,7 @@
 import inet.common.INETDefs;
 import inet.common.packet.chunk.Chunk;
 
-// Typed acoustic status payload with modeled on-medium payload length is 64 B plus 1 B radio header
+// Shared typed alert payload; applications set the modeled payload length for their scenario.
 class AcousticNodeAlert extends inet::FieldsChunk {
     char nodeId;                    // battery identifier (a-g)
     long sentAtMs;                  // alert creation time (ms)

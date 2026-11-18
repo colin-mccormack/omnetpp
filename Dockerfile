@@ -23,8 +23,5 @@ RUN git clone --depth 1 --branch v4.6.0 https://github.com/inet-framework/inet.g
 
 WORKDIR /workspace/omnetpp
 
-COPY . .
-
-RUN bash -lc 'source /opt/omnetpp/setenv && cd /workspace/omnetpp/src && \
-    opp_makemake -f --deep -KINET_4_6_0_PROJ=/opt/inet-4.6.0 -DINET_IMPORT \
-        -I/opt/inet-4.6.0/src -L/opt/inet-4.6.0/src -lINET && make MODE=release -j2'
+# scripts/run-docker.sh mounts the live project here and builds it at runtime,
+# so new source, NED, and INI files do not require an image rebuild.

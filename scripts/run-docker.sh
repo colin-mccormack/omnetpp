@@ -37,11 +37,17 @@ docker run --rm \
   -e SIM_INI="$ini_file" \
   -e SIM_CONFIG="$config" \
   -e SIM_RUN="$run" \
+  -v "$project_dir:/workspace/omnetpp" \
   -v "$result_dir:/results" \
   harbour-protection:6.4.0 bash -lc '
     set -e
     source /opt/omnetpp/setenv
     cd /workspace/omnetpp
+    cd src
+    opp_makemake -f --deep -KINET_4_6_0_PROJ=/opt/inet-4.6.0 -DINET_IMPORT \
+      -I/opt/inet-4.6.0/src -L/opt/inet-4.6.0/src -lINET
+    make MODE=release -j2
+    cd ..
     src/omnetpp -u Cmdenv -n simulations:src:/opt/inet-4.6.0/src \
       -f "simulations/$SIM_INI" -c "$SIM_CONFIG" -r "$SIM_RUN" \
       --result-dir=/results > /results/cmdenv.log 2>&1

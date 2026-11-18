@@ -48,8 +48,8 @@ launch it again with a different `-f` or `-c` value.
 
 ## Docker Cmdenv
 
-The image builds the official OMNeT++ 6.4.0 core release, INET 4.6.0, and the
-project source. Build it from the project root:
+The image builds the official OMNeT++ 6.4.0 core release and INET 4.6.0. Build
+the toolchain image once from the project root:
 
 ```sh
 docker build -t harbour-protection:6.4.0 .
@@ -60,6 +60,14 @@ Run a configuration in Cmdenv. This example uses `HarbourClear`, run 0:
 ```sh
 ./scripts/run-docker.sh HarbourProtection/omnetpp.ini HarbourClear 0
 ```
+
+The launcher mounts the current project into the container and compiles its
+current sources before every run. It therefore picks up source, message, NED,
+and INI changes, including new simulation directories, without rebuilding the
+image. Add new INI files under `simulations/` and pass their path relative to
+that directory. This assumes the simulation uses the pinned OMNeT++ and INET
+versions already installed in the image; adding a different framework or
+external library requires adding that dependency to the image.
 
 Choose the scenario at launch by passing three arguments to the script:
 `<ini-file-relative-to-simulations> <configuration-name> <run-number>`.
@@ -86,14 +94,10 @@ works regardless of whether the process starts in the project root or the
 `simulations` directory. The full-schedule configurations still require
 `simulations/HarbourProtection/ferry-route.bm` to be supplied.
 
-The image contains a source snapshot. You can switch between the scenarios and
-their existing configurations by changing those arguments without rebuilding
-the image. Rebuild after editing source, NED, message, or INI files.
-
 The Harbour configuration declares seed `12345`; the mobile configuration
 declares seeds `12345` and `12346`. Keep the INI file, configuration name, and
-run number the same when comparing WSL and Docker. The image contains the
-selected source snapshot, so a run does not depend on the host's OMNeT++ or
+run number the same when comparing WSL and Docker. The image supplies the
+toolchain, so a run does not depend on the host's OMNeT++ or
 INET installation.
 
 ## Finding and comparing results

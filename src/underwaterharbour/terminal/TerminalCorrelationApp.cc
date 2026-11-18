@@ -11,7 +11,7 @@
 #include <omnetpp.h>
 #include "inet/common/InitStages.h"
 #include "inet/applications/udpapp/UdpSink.h"
-#include "../packets/AcousticNodeAlert_m.h"
+#include "../../common/packets/AcousticNodeAlert_m.h"
 #include "../../common/packets/AcousticNodeStatus_m.h"
 #include "../../common/format/NodeLabels.h"
 #include "../../common/format/TextEncoding.h"

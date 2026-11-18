@@ -7,7 +7,7 @@
 #include "inet/networklayer/contract/INetfilter.h"
 #include "../packets/AcousticHopHistory.h"
 #include "../packets/AcousticNodeStatus_m.h"
-#include "../../underwaterharbour/packets/AcousticNodeAlert_m.h"
+#include "../packets/AcousticNodeAlert_m.h"
 
 using namespace omnetpp;
 

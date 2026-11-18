@@ -74,16 +74,20 @@ misconfigured.
 ## Docker and result files
 
 Docker is for Cmdenv runs; WSL is where Qtenv runs. The image contains the
-project source, OMNeT++, and INET. Build it after changing model or INI files,
-then run a configuration with:
+pinned OMNeT++ and INET toolchain. The launcher mounts the current project and
+builds it before each run, so changes to C++/MSG, NED, INI, and newly added
+simulation directories are picked up without rebuilding the image. Build the
+image once (or when changing the toolchain/dependencies), then run a
+configuration with:
 
 ```sh
 docker build -t harbour-protection:6.4.0 .
 ./scripts/run-docker.sh HarbourProtection/omnetpp.ini HarbourClear 0
 ```
 
-Pass another INI file (relative to `simulations`), configuration name, and run
-number when needed. For the mobile scenario, use
+Pass any INI file (relative to `simulations`), configuration name, and run
+number when needed. New simulations that use the pinned OMNeT++ 6.4.0 and
+INET 4.6.0 dependencies can use the same launcher. For the mobile scenario, use
 `./scripts/run-docker.sh AntiSubmarine/omnetpp.ini AntiSubmarineMobileReporting 0`.
 
 Docker results, including `cmdenv.log`, `.sca`, and `.vec` files, are written

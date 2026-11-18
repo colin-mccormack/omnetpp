@@ -1089,3 +1089,38 @@ completed work, and verification or remaining validation.
 - Request: Correct the timestamp on the preceding AntiSubmarine hop-history implementation entry.
 - Completed: The preceding entry's timestamp was captured before its append; this entry records the later append time while leaving prior records unchanged.
 - Verification / pending: `git diff --check` passed. Verification details are in the preceding entry.
+
+## 2026-11-18T11:27:21-05:00
+- Model: GPT-6
+- Request: Keep Docker runs current with project changes and new simulations
+  without repeated Docker setup updates.
+- Completed: Changed the image to contain only the pinned OMNeT++/INET
+  toolchain; the launcher now mounts and builds the live project before each
+  run. Updated Docker usage documentation.
+- Verification / pending: Local shell syntax and diff checks pending. Docker is
+  unavailable in this environment, so image build and container execution are
+  unverified. Existing user edits to the Harbour INI and route file were left
+  untouched.
+
+## 2026-11-18T11:29:37-05:00
+- Model: GPT-6
+- Request: Record final verification for the Docker launcher update.
+- Completed: Appended this verification correction; the preceding audit entry
+  remains unchanged.
+- Verification / pending: `bash -n scripts/run-docker.sh` and `git diff
+  --check` passed. `opp_env` confirmed OMNeT++ 6.4.0 and INET 4.6.0. Docker is
+  unavailable, so the image build and container run remain pending.
+
+## 2026-11-18T14:12:07-05:00
+- Model: GPT-6
+- Request: Move acoustic alert packets to a shared location without changing
+  simulation behavior, then verify both scenarios.
+- Completed: Moved `AcousticNodeAlert.msg` from
+  `src/underwaterharbour/packets` to `src/common/packets`; updated its C++
+  includes and regenerated the ignored `src/Makefile` for the new message path.
+  Left `AcousticReadyRouter` and all module behavior unchanged.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 and INET
+  4.6.0. AntiSubmarineMobileReporting run 0 completed 120 s and received 6
+  terminal packets. HarbourClear run 0 completed 660 s and received 65 packets;
+  logs decoded 64 B `AcousticNodeAlert` chunks. `git diff --check` passed. The
+  tracked debug executable was restored after testing. Qtenv was not exercised.
