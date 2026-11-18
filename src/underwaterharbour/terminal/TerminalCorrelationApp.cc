@@ -13,12 +13,14 @@
 #include "inet/applications/udpapp/UdpSink.h"
 #include "../packets/AcousticNodeAlert_m.h"
 #include "../../common/packets/AcousticNodeStatus_m.h"
+#include "../../common/format/NodeLabels.h"
 #include "../../common/format/TextEncoding.h"
 
 using namespace omnetpp;
 
 using acousticcommon::format::bytesToHex;
 using acousticcommon::format::csvEscape;
+using acousticcommon::format::displayNodeLabel;
 
 namespace {
 
@@ -169,25 +171,33 @@ class AcousticTerminalSink : public inet::UdpSink {
     {
         const std::string hex = bytesToHex(payload.bytes);
         const std::string packetName = packet->getName();
+        const std::string displayId = displayNodeLabel(payload.nodeId);
         const double receiveTime = simTime().dbl();
+        const auto data = packet->peekData();
+        std::string hopHistory;
+        if (auto status = inet::dynamicPtrCast<const AcousticNodeStatus>(data))
+            hopHistory = status->getHopHistory();
+        else if (auto alert = inet::dynamicPtrCast<const AcousticNodeAlert>(data))
+            hopHistory = alert->getHopHistory();
 
         std::ofstream output(packetLogFile, std::ios::app);
         if (!output)
             throw cRuntimeError("cannot append terminal message CSV '%s'", packetLogFile.c_str());
         output << std::setprecision(17) << receiveTime << ','
                << csvEscape("terminalHost") << ',' << csvEscape(payload.type) << ','
-               << csvEscape(packetName) << ',' << csvEscape(payload.nodeId) << ','
-               << csvEscape(payload.nodeId) << ',' << csvEscape(packetSequence(packetName)) << ','
-               << payload.bytes.size() << ',' << csvEscape(payload.nodeId) << ','
+               << csvEscape(packetName) << ',' << csvEscape(displayId) << ','
+               << csvEscape(displayId) << ',' << csvEscape(packetSequence(packetName)) << ','
+               << payload.bytes.size() << ',' << csvEscape(displayId) << ','
                << payload.sentAtNs << ',' << payload.sentAtSeconds << ',' << payload.sentAtMs << ','
                << payload.xMeters << ',' << payload.yMeters << ',' << payload.batteryTtlSeconds << ','
                << payload.boatDetected << ',' << payload.meanDetectionTimeMs << ','
-               << payload.receivedPowerDbm << ',' << csvEscape(payload.content) << ',' << hex << '\n';
+               << payload.receivedPowerDbm << ',' << csvEscape(payload.content) << ',' << hex << ','
+               << csvEscape(hopHistory) << '\n';
 
         EV_INFO << "TERMINAL_MESSAGE time=" << receiveTime << " type=" << payload.type
-                << " sender=" << payload.nodeId << " packet=" << packetName
+                << " sender=" << displayId << " packet=" << packetName
                 << " payloadBytes=" << payload.bytes.size() << " content={" << payload.content
-                << "} payloadHex=" << hex << '\n';
+                << "} payloadHex=" << hex << " hops={" << hopHistory << "}\n";
     }
 
   protected:
@@ -218,7 +228,7 @@ class AcousticTerminalSink : public inet::UdpSink {
             throw cRuntimeError("cannot create terminal message CSV '%s'", packetLogFile.c_str());
         output << "sim_time_s,terminal,message_type,packet_name,sender,source_node_id,sequence,payload_bytes,"
                   "payload_node_id,sent_at_ns,sent_at_s,sent_at_ms,x_m,y_m,battery_ttl_s,boat_detected,"
-                  "mean_detection_time_ms,received_power_dbm,payload_content,payload_hex\n";
+                  "mean_detection_time_ms,received_power_dbm,payload_content,payload_hex,hop_history\n";
     }
 
     /**

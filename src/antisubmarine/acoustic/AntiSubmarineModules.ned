@@ -4,6 +4,7 @@ import inet.physicallayer.wireless.apsk.packetlevel.ApskScalarRadio;
 import inet.applications.udpapp.UdpSink;
 import inet.node.inet.Router;
 import antisubmarine.mobility.CircularBounceMobility;
+import common.nodes.PacketHopHistoryHook;
 
 simple AntiSubmarineApp
 {
@@ -94,6 +95,11 @@ module AntiSubmarineRelay extends Router
                 packetLogFile = parent.packetLogFile;
                 terminalDestination = parent.terminalDestination;
                 terminalPort = parent.terminalPort;
+        }
+        hopHistory: PacketHopHistoryHook {
+            parameters:
+                networkProtocolModule = "^.ipv4.ip";
+                @display("p=100,160;i=block/app;t=Hop history");
         }
     connections allowunconnected:
         acousticRadioIn --> radio.radioIn;

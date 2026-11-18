@@ -46,7 +46,7 @@ acoustic link distance is 5 km in three dimensions.
 Mobile starting positions reuse the HarbourProtection battery coordinates,
 scaled so the farthest pair is 30 km apart and translated to center that pair
 on the relay/collection-point x/y. All mobiles start at z = -100 m. The four
-nodes farthest from the relay (n0, n1, n4, n5) move at 3 knots (1.54333 m/s)
+nodes farthest from the relay (display labels a, b, e, f) move at 3 knots (1.54333 m/s)
 and also produce the larger report. The remaining three move at 0.5 knots
 (0.257222 m/s). Each mobile receives a seeded uniform initial heading, travels
 in straight segments, and reflects its velocity at the 15 km circular boundary
@@ -91,11 +91,13 @@ loops.
 AntiSubmarine status reports carry the shared typed `AcousticNodeStatus`
 `FieldsChunk`, with `nodeId` and `sentAt` set when the report is created. Its
 modeled chunk length remains 60 B or 180 B; the separate radio header is 1 B.
-The CSV representation remains compatible with earlier runs: two ASCII bytes
-for `nodeId` (`n0`–`n6`), then the timestamp rounded to signed nanoseconds and
-encoded big-endian in eight bytes, then zero padding to the modeled payload
-length. The CSV `payload_hex` column contains those application payload bytes,
-excluding the radio header.
+The wire payload remains unchanged: two ASCII bytes for `nodeId` (`n0`–`n6`),
+then the timestamp rounded to signed nanoseconds and encoded big-endian in eight
+bytes, then zero padding to the modeled payload length. Human-readable logs use
+display labels a–g for n0–n6 in node-ID fields, packet names, and mobile-node
+paths. This presentation mapping is shared with HarbourProtection through
+`src/common/format/NodeLabels.h`; the CSV `payload_hex` column still contains
+the original payload bytes, excluding the radio header.
 
 Each app-level broadcast and each packet copy delivered to an app is recorded
 as a CSV row, including copies later rejected for a PHY/PER error. A send row
@@ -108,13 +110,20 @@ event and payload are printed with OMNeT++ `EV_INFO` as
 The output is `${resultdir}/${configname}-${runnumber}-packet-hops.csv`.
 Accepted reports at the terminal host are also written to
 `${resultdir}/terminal-messages.csv` with their decoded ID, sequence, send time,
-payload length, and complete payload hex. The existing CSV schema is retained;
-AntiSubmarine-only battery and detection fields are empty.
+payload length, complete payload hex, and `hop_history`. The history is a
+semicolon-separated list of `node|received_time_s|sent_time_s` records. Mobile
+receive time is when that node accepts a useful, error-free copy for forwarding;
+the relay receive time is when it accepts the report, and the relay send time
+is when IPv4 hands its UDP packet to Ethernet. The final receiver is not added
+as a forwarding hop. The diagnostic history is stored as packet metadata and
+does not contribute to the 60 B/180 B modeled payload. AntiSubmarine-only
+battery and detection fields remain empty.
 Docker's `/results` mount maps both CSVs into the host run directory. The
 packet-hop CSV columns
-are event time in seconds, event, node, from/to node paths, source ID,
+are event time in seconds, event, node, from/to node labels, source ID,
 sequence, payload length in bytes, decoded payload ID, send time in
-nanoseconds, and full payload hex. In Qtenv, inspect the **Log** view; in
+nanoseconds, and full payload hex. Mobile-node labels in these columns use
+a–g; relay and broadcast labels retain their existing names. In Qtenv, inspect the **Log** view; in
 Cmdenv, inspect the terminal output; Docker captures the same log in
 `cmdenv.log`. To inspect the first rows of the default run:
 
@@ -122,8 +131,9 @@ Cmdenv, inspect the terminal output; Docker captures the same log in
 head -5 simulations/Results/AntiSubmarine/AntiSubmarineMobileReporting-Run0/AntiSubmarineMobileReporting-0-packet-hops.csv
 ```
 
-The payload hex begins with the ASCII node ID and the 8-byte big-endian
-nanosecond timestamp. For example, `n0` at time zero starts
+The payload hex begins with the original two-byte ASCII node ID and the 8-byte
+big-endian nanosecond timestamp. For example, display label `a` corresponds to
+wire ID `n0`, which at time zero starts
 `6e300000000000000000`; the remainder is zero padding. Use the CSV's
 `payload_sent_at_ns` integer column when importing into spreadsheets, which
 may round large integers represented as hex.

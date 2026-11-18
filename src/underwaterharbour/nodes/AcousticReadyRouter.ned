@@ -3,6 +3,7 @@ package underwaterharbour.nodes;
 import inet.node.inet.Router;
 import inet.physicallayer.wireless.apsk.packetlevel.ApskScalarRadio;
 import underwaterharbour.acoustic.AcousticGatewayApp;
+import common.nodes.PacketHopHistoryHook;
 
 //
 // An INET router with an optional custom-acoustic gateway. The gateway accepts
@@ -39,6 +40,11 @@ module AcousticReadyRouter extends Router
                 destination = parent.gatewayDestination;
                 destPort = parent.gatewayDestPort;
                 @display("p=100,100;i=block/app");
+        }
+        hopHistory: PacketHopHistoryHook {
+            parameters:
+                networkProtocolModule = "^.ipv4.ip";
+                @display("p=100,160;i=block/app;t=Hop history");
         }
     connections allowunconnected:
         acousticRadioIn --> acousticRadio.radioIn;

@@ -20,7 +20,9 @@
 #include "inet/common/Units.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
+#include "../../common/format/NodeLabels.h"
 #include "../../common/format/TextEncoding.h"
+#include "../../common/packets/AcousticHopHistory.h"
 #include "../../common/packets/AcousticNodeStatus_m.h"
 
 using namespace omnetpp;
@@ -29,6 +31,8 @@ namespace antisubmarine::acoustic {
 
 using acousticcommon::format::bytesToHex;
 using acousticcommon::format::csvEscape;
+using acousticcommon::format::displayNodeLabel;
+using acousticcommon::format::displayNodePath;
 
 namespace {
 
@@ -123,6 +127,7 @@ class AntiSubmarineFrame : public inet::Packet
     int payloadBytes = 0;
     int hopCount = 0;
     simtime_t createdAt;
+    std::string hopHistory;
     bool pendingForward = false;
     bool originatedHere = false;
 
@@ -139,7 +144,7 @@ class AntiSubmarineFrame : public inet::Packet
     AntiSubmarineFrame(const AntiSubmarineFrame& other) : inet::Packet(other),
         sourceId(other.sourceId), senderPath(other.senderPath), nextHopPath(other.nextHopPath),
         senderPosition(other.senderPosition), sequence(other.sequence), payloadBytes(other.payloadBytes),
-        hopCount(other.hopCount), createdAt(other.createdAt), pendingForward(other.pendingForward),
+        hopCount(other.hopCount), createdAt(other.createdAt), hopHistory(other.hopHistory), pendingForward(other.pendingForward),
         originatedHere(other.originatedHere) {}
 
     /**
@@ -294,13 +299,14 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         frame->nextHopPath = "broadcast";
         ++frame->hopCount;
         frame->pendingForward = false;
+        acoustichops::closeOpenHop(frame->hopHistory, simTime());
         completedReports.insert(key);
         pendingOriginReports.erase(key);
         pendingForwardReports.erase(key);
 
         std::string reportType = frame->payloadBytes == 60 ? "Status60" : "Status180";
-        std::string packetName = reportType + "-" + frame->sourceId + "#" +
-                std::to_string(frame->sequence) + ": " + frame->senderPath + "->" + frame->nextHopPath;
+        std::string packetName = reportType + "-" + displayNodeLabel(frame->sourceId) + "#" +
+                std::to_string(frame->sequence) + ": " + displayNodePath(frame->senderPath) + "->" + frame->nextHopPath;
         frame->setName(packetName.c_str());
         frame->addTagIfAbsent<inet::PacketProtocolTag>()->setProtocol(&inet::Protocol::unknown);
 
@@ -356,7 +362,12 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     void forwardToTerminal(AntiSubmarineFrame *frame)
     {
         inet::Packet *packet = new inet::Packet(frame->getName());
-        packet->insertAtBack(frame->peekData());
+        const auto status = inet::dynamicPtrCast<const AcousticNodeStatus>(frame->peekData());
+        if (status == nullptr)
+            throw cRuntimeError("AntiSubmarine relay cannot forward a non-status payload");
+        auto payload = inet::makeShared<AcousticNodeStatus>(*status);
+        payload->setHopHistory(frame->hopHistory.c_str());
+        packet->insertAtBack(payload);
         packet->addTagIfAbsent<inet::CreationTimeTag>()->setCreationTime(frame->createdAt);
         socket.sendTo(packet, inet::L3AddressResolver().resolve(terminalDestination.c_str()), terminalPort);
         ++relayForwarded;
@@ -400,6 +411,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         auto payload = inet::makeShared<AcousticNodeStatus>();
         payload->setNodeId(nodeId.c_str());
         payload->setSentAt(simTime());
+        acoustichops::appendOpenHop(frame->hopHistory, displayNodeLabel(nodeId), simTime());
         payload->setChunkLength(inet::b(payloadBytes * 8));
         frame->insertAtBack(payload);
         frame->addTagIfAbsent<inet::CreationTimeTag>()->setCreationTime(simTime());
@@ -455,6 +467,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
 
             ++relayReceived;
             emit(relayReceivedSignal, 1L);
+            acoustichops::appendOpenHop(frame->hopHistory, getParentModule()->getName(), simTime());
             forwardToTerminal(frame);
             delete frame;
             return;
@@ -478,8 +491,10 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         }
 
         // Each node uses only its own and the relay's position plus the sender position carried in the packet.
-        if (selfDistance < senderDistance)
+        if (selfDistance < senderDistance) {
+            acoustichops::appendOpenHop(frame->hopHistory, displayNodeLabel(nodeId), simTime());
             scheduleForward(frame);
+        }
         else
             delete frame;
     }
@@ -570,25 +585,30 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             throw cRuntimeError("packet %s has %zu payload bytes; expected %d", frame->getName(),
                     bytes.size(), frame->payloadBytes);
 
+        const std::string atNode = std::string(event) == "SEND" ? fromNode : toNode;
         const std::string payloadNodeId(bytes.begin(), bytes.begin() + 2);
+        const std::string displayAtNode = displayNodePath(atNode);
+        const std::string displayFromNode = displayNodePath(fromNode);
+        const std::string displayToNode = displayNodePath(toNode);
+        const std::string displaySourceId = displayNodeLabel(frame->sourceId);
+        const std::string displayPayloadNodeId = displayNodeLabel(payloadNodeId);
         const int64_t sentAtNanoseconds = decodeSentAtNanoseconds(bytes);
         const std::string payloadHex = bytesToHex(bytes);
-        const std::string atNode = std::string(event) == "SEND" ? fromNode : toNode;
         const double eventTime = simTime().dbl();
 
         std::ofstream output(packetLogFile, std::ios::out | std::ios::app);
         if (!output)
             throw cRuntimeError("cannot append AntiSubmarine packet log CSV '%s'", packetLogFile.c_str());
         output << std::setprecision(17) << eventTime << ',' << event << ','
-               << csvEscape(atNode) << ',' << csvEscape(fromNode) << ',' << csvEscape(toNode) << ','
-               << csvEscape(frame->sourceId) << ',' << frame->sequence << ',' << bytes.size() << ','
-               << csvEscape(payloadNodeId) << ',' << sentAtNanoseconds << ',' << payloadHex << '\n';
+               << csvEscape(displayAtNode) << ',' << csvEscape(displayFromNode) << ',' << csvEscape(displayToNode) << ','
+               << csvEscape(displaySourceId) << ',' << frame->sequence << ',' << bytes.size() << ','
+               << csvEscape(displayPayloadNodeId) << ',' << sentAtNanoseconds << ',' << payloadHex << '\n';
         output.flush();
 
-        EV_INFO << "PACKET_HOP event=" << event << " at=" << atNode
-                << " from=" << fromNode << " to=" << toNode
-                << " source=" << frame->sourceId << " sequence=" << frame->sequence
-                << " payloadBytes=" << bytes.size() << " payloadNodeId=" << payloadNodeId
+        EV_INFO << "PACKET_HOP event=" << event << " at=" << displayAtNode
+                << " from=" << displayFromNode << " to=" << displayToNode
+                << " source=" << displaySourceId << " sequence=" << frame->sequence
+                << " payloadBytes=" << bytes.size() << " payloadNodeId=" << displayPayloadNodeId
                 << " payloadSentAtNs=" << sentAtNanoseconds << " payloadHex=" << payloadHex << '\n';
     }
 
@@ -689,7 +709,7 @@ class AntiSubmarineTerminalSink : public inet::UdpSink
             throw cRuntimeError("cannot create terminal message CSV '%s'", terminalLogFile.c_str());
         output << "sim_time_s,terminal,message_type,packet_name,sender,source_node_id,sequence,payload_bytes,"
                   "payload_node_id,sent_at_ns,sent_at_s,sent_at_ms,x_m,y_m,battery_ttl_s,detection_count,"
-                  "mean_detection_time_ms,received_level_db,payload_hex\n";
+                  "mean_detection_time_ms,received_level_db,payload_hex,hop_history\n";
     }
 
     /** Logs one valid relay handoff and records its collection delay. */
@@ -715,6 +735,8 @@ class AntiSubmarineTerminalSink : public inet::UdpSink
         const std::string sourceId = status->getNodeId();
         const int sequence = std::stoi(packetName.substr(hash + 1, separator - hash - 1));
         const std::string senderPath = packetName.substr(separator + 2, arrow - separator - 2);
+        const std::string displaySender = displayNodePath(senderPath);
+        const std::string displaySourceId = displayNodeLabel(sourceId);
         if (!receivedReports.insert(reportKey(sourceId, sequence)).second) {
             delete packet;
             return;
@@ -734,18 +756,20 @@ class AntiSubmarineTerminalSink : public inet::UdpSink
             throw cRuntimeError("cannot append terminal message CSV '%s'", terminalLogFile.c_str());
         output << std::setprecision(17) << receiveTime << ',' << csvEscape("collectionPoint") << ','
                << csvEscape(messageType) << ',' << csvEscape(packetName) << ','
-               << csvEscape(senderPath) << ',' << csvEscape(sourceId) << ','
-               << sequence << ',' << payloadBytes << ',' << csvEscape(sourceId) << ','
-               << sentAtNanoseconds << ',' << sentAtSeconds << ",,,,,,,," << bytesToHex(bytes) << '\n';
+               << csvEscape(displaySender) << ',' << csvEscape(displaySourceId) << ','
+               << sequence << ',' << payloadBytes << ',' << csvEscape(displaySourceId) << ','
+               << sentAtNanoseconds << ',' << sentAtSeconds << ",,,,,,,," << bytesToHex(bytes) << ','
+               << csvEscape(status->getHopHistory()) << '\n';
         output.flush();
 
         ++collectorReceived;
         emit(collectorReceivedSignal, 1L);
         emit(endToEndDelaySignal, simTime() - status->getSentAt());
         EV_INFO << "TERMINAL_MESSAGE time=" << receiveTime << " type=" << messageType
-                << " sender=" << senderPath << " source=" << sourceId
+                << " sender=" << displaySender << " source=" << displaySourceId
                 << " sequence=" << sequence << " payloadBytes=" << payloadBytes
-                << " payloadSentAtNs=" << sentAtNanoseconds << " payloadHex=" << bytesToHex(bytes) << '\n';
+                << " payloadSentAtNs=" << sentAtNanoseconds << " payloadHex=" << bytesToHex(bytes)
+                << " hops={" << status->getHopHistory() << "}\n";
         inet::UdpSink::processPacket(packet);
     }
 

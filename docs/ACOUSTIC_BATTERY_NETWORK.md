@@ -37,6 +37,8 @@ This is a correlated large-scale variability approximation. It does not simulate
 
 Each battery has a local outbound queue and fixed 200 ms TDMA slot derived from its vector index (a through g). Status reports and positive-detection alerts share the queue. Every radio-delivered copy independently faces the explicit 0.5 receiver-side PER before next-hop filtering. The intended receiving battery or gateway makes its own decision on each hop; PHY reception errors caused by overlapping packet arrivals can add losses. This PER does not affect Ethernet.
 
+For a battery-only receiver degradation, set `receiverPerStart`, `receiverPerEnd`, `receiverPerStartTime`, and `receiverPerEndTime` on one `*.battery[index]` in the INI file. The battery uses the configured shared PER before the start time, ramps linearly between the two times, and uses the end PER afterward. For example, `[Config HarbourBatteryPerRamp]` makes battery `e` (index 4) use PER 0.1 through 100 s, increase linearly to 0.8 at 500 s, then remain at 0.8. Gateways and other batteries retain the shared-medium PER. Both rates must be in [0,1], and times must satisfy `0s <= start < end`.
+
 `AcousticNodeStatus` carries the battery ID and simulation send time in a modeled 20 B payload every 1200 s. Passive alerts are generated only after positive listening checks and share the same TDMA queue. Their fixed 38 B modeled payload stores battery ID and coordinates, alert and detection times, battery TTL, detection count, and received level in 0.1 dB units. It contains no obstruction range, position, or angle estimate. Adding the configured 1-byte radio header gives a 39 B frame, which occupies 62.4 ms at 5 kbps. Battery expiry stops status generation, detection alerts, and relay forwarding.
 
 ## Historical verification: active sonar prototype (superseded)
@@ -148,6 +150,12 @@ Battery IDs in `routeMap` are derived from the battery vector index:
 | `battery[5]` | `f` |
 | `battery[6]` | `g` |
 
+The shared display-label helper in `src/common/format/NodeLabels.h` maps
+AntiSubmarine mobile IDs `n0`–`n6` to the same `a`–`g` labels already used by
+these HarbourProtection batteries. It changes displayed IDs and indexed node
+paths only; payload bytes and model identities remain unchanged. Harbour
+gateways retain their `r1`–`r3` names, and the terminal retains `terminalHost`.
+
 The Qtenv display refreshes labels without changing model state. Batteries show
 their ID, alive/expired state, next hop, local queue depth, transmission
 counts, and z coordinate. Gateways show accepted, UDP-forwarded, ignored copies,
@@ -220,6 +228,18 @@ battery and gateway applications in the verified network.
 The message compiler generates `AcousticNodeStatus` and `AcousticNodeAlert` as INET `FieldsChunk` classes. Status chunks have a modeled length of 20 B; alerts have a fixed modeled length of 64 B, including the sonar summary. Both retain their typed fields through the acoustic frame and UDP payload. Battery IDs use the existing `a`–`g` route-map IDs; alert coordinates use the battery's configured physical `x`/`y`; alert lifetime is `max(0, batteryLifetime - simTime())` in seconds. `AcousticTerminalSink` subclasses INET's `UdpSink`, checks the received chunk type, and records separate terminal counters.
 
 The terminal also writes accepted payloads to `${resultdir}/terminal-messages.csv` and emits a `TERMINAL_MESSAGE` log line. `payload_content` contains the decoded fields, and `payload_hex` is the complete fixed-size byte representation. Status bytes are ASCII node ID, signed 64-bit `sentAt` nanoseconds, then zero padding to 20 B. Alert bytes are ASCII node ID, signed 64-bit `sentAtMs`, signed 32-bit `xMeters`, `yMeters`, `batteryTtlSec`, and `detectionCount`, signed 64-bit `meanDetectionTimeMs`, signed 32-bit `receivedLevelDeciDb`, then zero padding to 64 B; integers are big-endian. Cmdenv is configured to show INFO-level packet records. This byte representation is generated from the typed fields at the terminal because the custom `FieldsChunk` classes do not have INET byte serializers registered.
+
+The terminal log also includes `hop_history`, a semicolon-separated path of `node|received_time_s|sent_time_s` records. Battery send times are the actual TDMA transmissions; router times mark packet acceptance and handoff in the IPv4 path. This diagnostic metadata does not change the configured 20 B status or 64 B alert chunk lengths or the logged payload bytes. The shared formatter and IPv4 hook live in `src/common/packets/AcousticHopHistory.*` and `src/common/nodes/PacketHopHistoryHook.*`; AntiSubmarine uses the same code for its 60 B/180 B status reports and relay-to-terminal path.
+
+### Hop-history verification (2026-11-17)
+
+The per-hop history is stored on the typed status/alert chunk and updated at acoustic transmission/receipt and IPv4 pre-routing/post-routing hooks. The fields are diagnostic metadata; the custom terminal byte encoder continues to emit the original fixed-size status and alert formats.
+
+- Environment: OMNeT++ 6.4.0, INET 4.6.0, Cmdenv; `HarbourClear`, run 0, seed-0 `12345`, seed-1 `12346`, 660 s stop time.
+- Build: generated the INET-aware ignored Makefile with `opp_makemake -f --deep -KINET_4_6_0_PROJ=../../inet-4.6.0 -DINET_IMPORT -I../../inet-4.6.0/src -L../../inet-4.6.0/src -lINET_dbg`, then built with `make -C src MODE=debug -j2`.
+- Run: `opp_env run inet-4.6.0 -c 'cd simulations && /tmp/omnetpp-hop-history-candidate -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c HarbourClear -r 0 --result-dir=/tmp/harbour-hop-history-final'`.
+- Result: all 65 terminal CSV rows had complete, monotonic hop records (3 status, 62 alert; 37 paths had more than two nodes). Source battery send times included TDMA queue delay. Status/alert payload lengths remained 20 B/64 B and matched their 40/128 hex-character payload representations. Qtenv was not exercised.
+- References accessed 2026-11-17: [INET 4.6.0 Developer’s Guide, “Working with Packets”](https://inet.omnetpp.org/docs/developers-guide/ch-packets.html) describes packet chunks and encapsulation; [INET 4.6.0 User’s Guide, “The IPv4 Protocol Family”](https://inet.omnetpp.org/docs/users-guide/ch-ipv4.html) describes router forwarding. The hook signatures were checked against installed INET 4.6.0 `src/inet/networklayer/contract/INetfilter.h` (`datagramPreRoutingHook` and `datagramPostRoutingHook`).
 
 Verified 2026-09-30 with OMNeT++ 6.4.0 and INET 4.6.0, run 0, seed `12345`:
 

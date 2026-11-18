@@ -1017,3 +1017,75 @@ completed work, and verification or remaining validation.
 - Request: Add broadcast-based AntiSubmarine report forwarding with progress checks, ALOHA duplicate suppression, and an Ethernet-connected terminal while preserving report payloads, timing, and metrics.
 - Completed: Updated `src/antisubmarine/acoustic/AntiSubmarineApp.cc` and `src/antisubmarine/acoustic/AntiSubmarineModules.ned` for broadcast forwarding, carried sender positions, per-node duplicate/loop protection, fixed 5 s ALOHA backoff, and UDP relay handoff. Updated `simulations/AntiSubmarine/AntiSubmarineNetwork.ned`, `simulations/AntiSubmarine/omnetpp.ini`, `docs/ANTISUBMARINE_SCENARIO.md`, and `docs/RUNNING.md` for the terminal topology, behavior, and verification notes.
 - Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 and INET 4.6.0. `AntiSubmarineMobileReporting`, run 0, seeds 12345/12346, 120 s: 48 acoustic sends, 142 receiver copies, 21 generated 60 B reports, 20 generated 180 B reports, and 6 unique terminal deliveries (3 per size); CSV checks found no repeated send by the same node and no non-broadcast send. `HarbourClear`, run 0, completed a zero-duration Cmdenv startup check. Qtenv loaded the AntiSubmarine network and images, then timed out before normal shutdown; visual placement remains uninspected. Targeted `git diff --check` passed.
+
+## 2026-11-17T13:45:27-05:00
+- Model: GPT-6
+- Request: Add a one-week weekday ferry timetable scenario that writes terminal-host CSV data.
+- Completed: Added `HarbourFerryOneWeek` to `simulations/HarbourProtection/omnetpp.ini` and its BonnMotion schedule to `simulations/HarbourProtection/ferry-route-one-week.bm`. The route starts Monday 9:00 AM at simulation time zero, crosses hourly from 9:00 AM through 5:00 PM each weekday (30-minute crossing and 30-minute dock wait), alternates directions continuously across weekdays, and remains docked on weekends. Existing terminal CSV output uses `${resultdir}/terminal-messages.csv`.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Cmdenv run 0 with seeds 12345/12346 completed a 12-hour opening-day check; it logged nine ferry crossings beginning at t=0 and produced 4,508 CSV rows with matching payload hex lengths. Trace inspection confirms 45 weekday crossings and no weekend crossings. A full 7-day run completed earlier using a trace with a 9-hour clock offset, so it is not valid evidence for the corrected timetable; its temporary output under `/tmp/harbour-ferry-one-week` contains 65,983 terminal records and a 5.9 GiB vector file. Full-week runtime validation with the corrected trace remains pending. Targeted `git diff --check` passed; Qtenv was not exercised.
+
+## 2026-11-17T14:24:23-05:00
+- Model: GPT-6
+- Request: Add an INI-configurable linear packet-error probability ramp for one battery receiver, from 0.1 at 100 s to 0.8 at 500 s.
+- Completed: Added battery receiver ramp parameters and interpolation in `src/underwaterharbour/acoustic/AcousticModules.ned` and `.cc`; added the example `HarbourBatteryPerRamp` configuration in `simulations/HarbourProtection/omnetpp.ini`; documented usage in `docs/ACOUSTIC_BATTERY_NETWORK.md`.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `git diff --check` passed for changed implementation/configuration/docs. Cmdenv run 0 of `HarbourBatteryPerRamp` reached network setup but failed because the concurrent working-tree router configuration references `AcousticHopHistoryHook`, which is not linked into the executable; ramp runtime behavior and Qtenv remain unverified. Restored the tracked debug executable after the build.
+
+## 2026-11-17T18:48:00-05:00
+- Model: GPT-6
+- Request: Add per-hop packet history to HarbourProtection terminal logs without changing modeled payload sizes.
+- Completed: Added receive/send history to status and alert chunks, battery radio events, router IPv4 forwarding, terminal CSV, and `TERMINAL_MESSAGE` output. Added the IPv4 history hook and documentation. Declared the existing battery receiver PER parameters on `BatteryAcousticApp` so the current worktree configuration initializes.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourClear`, run 0, seeds 12345/12346, 660 s: 65 terminal packets (3 status, 62 alert), all with complete monotonic histories; payload sizes and hex lengths remained 20 B/40 hex characters and 64 B/128 hex characters. `git diff --check` passed. Qtenv was not exercised.
+
+## 2026-11-17T18:54:08-05:00
+- Model: GPT-6
+- Request: Use single-letter mobile-node labels in AntiSubmarine logs and diagrams while preserving the existing two-byte payload format.
+- Completed: Added display-only mappings from `n0`–`n6` to `a`–`g` in AntiSubmarine packet-hop and terminal logs; preserved the wire IDs and payload bytes. Updated `docs/ANTISUBMARINE_SCENARIO.md` to document the mapping and payload distinction. No LaTeX diagram source exists in the repository; the diagram label mapping is `n0`–`n6` to `a`–`g`.
+- Verification / pending: `git diff --check` passed for the changed C++ and scenario documentation. Build, simulation log review, and Qtenv were not run; payload and display behavior remain pending runtime verification.
+
+## 2026-11-17T18:55:40-05:00
+- Model: GPT-6
+- Request: Correct the verification status for the AntiSubmarine display-label update.
+- Completed: Appended this correction; the prior entry remains unchanged.
+- Verification / pending: The debug build succeeded with OMNeT++ 6.4.0 and INET 4.6.0 using `opp_env run inet-4.6.0 -c "make -C src MODE=debug -j2"`. Targeted `git diff --check` passed. No simulation or Qtenv run was performed; runtime log behavior remains pending.
+
+## 2026-11-17T19:08:20-05:00
+- Model: GPT-6
+- Request: Use one shared display-label mapper for AntiSubmarine and HarbourProtection node logs and diagrams.
+- Completed: Added `src/common/format/NodeLabels.h` and used it in both scenario apps. AntiSubmarine `n0`–`n6` display as `a`–`g`; HarbourProtection battery IDs remain `a`–`g`, with gateway names `r1`–`r3`. Wire IDs and payload bytes are unchanged. Updated both scenario documents.
+- Verification / pending: `git diff --check` passed. A full debug build using OMNeT++ 6.4.0 / INET 4.6.0 did not complete because generated make rules reference missing `src/underwaterharbour/nodes/AcousticHopHistoryHook.cc` (the concurrent workspace has moved related files); AntiSubmarine and Harbour acoustic source compilation began without reported errors. No simulation or Qtenv run; runtime logs and diagram rendering remain pending.
+
+## 2026-11-17T19:14:28-05:00
+- Model: GPT-6
+- Request: Move the shared node-label implementation out of the header and into a `.cc` file.
+- Completed: Left declarations in `src/common/format/NodeLabels.h` and moved both implementations into `src/common/format/NodeLabels.cc`.
+- Verification / pending: Regenerated the ignored Makefile and built successfully with OMNeT++ 6.4.0 / INET 4.6.0 using `opp_env run inet-4.6.0 -c 'cd src && opp_makemake -f --deep -KINET_4_6_0_PROJ=../../inet-4.6.0 -DINET_IMPORT -I../../inet-4.6.0/src -L../../inet-4.6.0/src -lINET_dbg && make MODE=debug -j2'`. The tracked debug executable was restored. `git diff --check` remains to run after this entry; no simulation or Qtenv run was performed.
+
+## 2026-11-17T19:14:48-05:00
+- Model: GPT-6
+- Request: Correct the pending whitespace-check status for the header-to-source move.
+- Completed: Appended this verification correction; the prior entry remains unchanged.
+- Verification / pending: `git diff --check` passed for the shared helper, both apps, scenario documentation, and `AIUSE.md`. No simulation or Qtenv run was performed.
+
+## 2026-11-17T19:00:28-05:00
+- Model: GPT-6
+- Request: Move hop-history helper implementations out of the header and explain the router IPv4 hook submodule.
+- Completed: Moved helper definitions into `src/common/packets/AcousticHopHistory.cc`; kept declarations in `src/common/packets/AcousticHopHistory.h`; regenerated `src/Makefile` to include the new translation unit. The `hopHistory` NED submodule registers its hook with the router's `ipv4.ip` module so it can record packet arrival and forwarding handoff times.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 and INET 4.6.0 after running `opp_makemake` and `make MODE=debug -j2` inside the INET `opp_env` environment. Restored tracked debug executable after build. `git diff --check` passed. No simulation was rerun; Qtenv was not exercised.
+
+## 2026-11-17T19:02:11-05:00
+- Model: GPT-6
+- Request: Make the IPv4 hop-history hook easier to understand and debug, and comment all new methods.
+- Completed: Replaced the hook's receive/send boolean with the named `HopEvent` values, added explanatory comments to each hook method and hop-history helper, and documented packet selection and payload editing steps.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 and INET 4.6.0 using `opp_env run inet-4.6.0 -c 'cd src && make MODE=debug -j2'`. Restored the tracked debug executable after build. `git diff --check` passed. No simulation or Qtenv run was performed.
+
+## 2026-11-17T19:10:31-05:00
+- Model: GPT-6
+- Request: Extend per-hop packet history to AntiSubmarine and share its implementation across simulations.
+- Completed: Moved the IPv4 history hook into `src/common/nodes/PacketHopHistoryHook.cc` and `.ned`; both HarbourProtection and AntiSubmarine routers now use it. AntiSubmarine frames carry history through broadcast copies, record accepted forwarding and actual send times, and include the completed path in terminal CSV and `TERMINAL_MESSAGE` logs. Updated both scenario documents. Payload serialization and modeled lengths remain unchanged.
+- Verification / pending: Build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. AntiSubmarineMobileReporting run 0, seeds 12345/12346, 120 s completed with 6 accepted terminal packets. HarbourClear run 0 completed with 65 terminal packets. Both terminal CSVs had nonempty ordered histories and matching payload byte/hex lengths (AntiSubmarine 60/180 B; HarbourProtection 20/64 B). `git diff --check` passed. Restored the tracked debug executable after build. Qtenv was not exercised.
+
+## 2026-11-17T19:10:53-05:00
+- Model: GPT-6
+- Request: Correct the timestamp on the preceding AntiSubmarine hop-history implementation entry.
+- Completed: The preceding entry's timestamp was captured before its append; this entry records the later append time while leaving prior records unchanged.
+- Verification / pending: `git diff --check` passed. Verification details are in the preceding entry.

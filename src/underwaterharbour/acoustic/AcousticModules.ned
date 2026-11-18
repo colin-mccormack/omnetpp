@@ -15,6 +15,10 @@ simple BatteryAcousticApp
         int tdmaSlotCount = default(7);
         double batteryLifetime @unit(s) = default(30d);
         double statusReportInterval @unit(s) = default(1200s);
+        double receiverPerStart = default(-1);
+        double receiverPerEnd = default(-1);
+        double receiverPerStartTime @unit(s) = default(-1s);
+        double receiverPerEndTime @unit(s) = default(-1s);
         @display("i=misc/listen;is=vs;t=Battery");
         @signal[framesTransmitted](type=long);
         @signal[framesReceiverPerDropped](type=long);
@@ -60,6 +64,10 @@ module BatteryAcousticNode
         double alertInterval @unit(s) = default(30s);
         double detectionThresholdPower @unit(W) = default(65nW);
         double minimumSignalPresentTime @unit(s) = default(500ms);
+        double receiverPerStart = default(-1);
+        double receiverPerEnd = default(-1);
+        double receiverPerStartTime @unit(s) = default(-1s);
+        double receiverPerEndTime @unit(s) = default(-1s);
         @display("i=misc/listen;is=vs;t=Battery");
     gates:
         input radioIn @loose;
@@ -81,6 +89,10 @@ module BatteryAcousticNode
                 tdmaSlotCount = parent.tdmaSlotCount;
                 statusReportInterval = parent.statusReportInterval;
                 batteryLifetime = parent.batteryLifetime;
+                receiverPerStart = parent.receiverPerStart;
+                receiverPerEnd = parent.receiverPerEnd;
+                receiverPerStartTime = parent.receiverPerStartTime;
+                receiverPerEndTime = parent.receiverPerEndTime;
         }
         sensor: AcousticPassiveSensorApp {
             parameters:
