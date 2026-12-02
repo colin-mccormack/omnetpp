@@ -5,7 +5,7 @@
 
 namespace acoustichops {
 
-// Convert simulation time to a stable decimal string for the terminal log.
+/** Formats simulation time as a stable decimal string for the terminal log. */
 std::string formatTime(omnetpp::simtime_t time)
 {
     std::ostringstream out;
@@ -13,7 +13,7 @@ std::string formatTime(omnetpp::simtime_t time)
     return out.str();
 }
 
-// Start a hop entry; its send-time field remains empty until transmission.
+/** Appends a hop entry whose send-time field remains open until transmission. */
 void appendOpenHop(std::string& history, const std::string& node, omnetpp::simtime_t received)
 {
     if (!history.empty())
@@ -21,7 +21,7 @@ void appendOpenHop(std::string& history, const std::string& node, omnetpp::simti
     history += node + "|" + formatTime(received) + "|";
 }
 
-// Fill in the send time of the most recently opened hop entry.
+/** Closes the latest open hop entry with its transmission time. */
 void closeOpenHop(std::string& history, omnetpp::simtime_t sent)
 {
     const std::string::size_type separator = history.rfind('|');

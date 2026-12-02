@@ -1,46 +1,18 @@
 #include <cmath>
-#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
 
 #include <omnetpp.h>
 
-#include "inet/common/InitStages.h"
 #include "inet/mobility/contract/IMobility.h"
-#include "inet/mobility/single/BonnMotionMobility.h"
 #include "inet/physicallayer/wireless/noise/NoiseSource.h"
 #include "inet/physicallayer/wireless/noise/NoiseTransmitter.h"
 #include "inet/physicallayer/wireless/noise/NoiseTransmission.h"
 
-namespace underwaterharbour::objects {
+namespace common::objects {
 
 using namespace omnetpp;
-
-class ScheduledBonnMotionMobility : public inet::BonnMotionMobility
-{
-  protected:
-    /**
-     * Resolves the configured route path before base mobility initialization.
-     * @param stage Current INET initialization stage.
-     * Rewrites traceFile to an absolute normalized path.
-     */
-    void initialize(int stage) override
-    {
-        if (stage == inet::INITSTAGE_LOCAL) {
-            const char *iniFile = getEnvir()->getConfigEx()->getFileName();
-            if (iniFile == nullptr)
-                throw cRuntimeError("cannot resolve ferry trace path without an INI file");
-
-            std::filesystem::path traceFile = par("traceFile").stdstringValue();
-            if (!traceFile.is_absolute())
-                traceFile = std::filesystem::absolute(iniFile).parent_path() / traceFile;
-            const std::string resolvedPath = traceFile.lexically_normal().string();
-            par("traceFile").setStringValue(resolvedPath.c_str());
-        }
-        inet::BonnMotionMobility::initialize(stage);
-    }
-};
 
 class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
 {
@@ -55,13 +27,7 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
     bool scheduledRoute = false;
     cMessage *passTimer = nullptr;
 
-    /**
-     * Interpolates a ferry position along one route segment.
-     * @param from Segment start point and time.
-     * @param to Segment end point and time.
-     * @param time Simulation time at which to interpolate.
-     * @return Interpolated three-dimensional position in metres.
-     */
+    /** Interpolates a ferry position along one route segment. */
     inet::Coord positionAt(const RoutePoint& from, const RoutePoint& to, simtime_t time) const
     {
         const double fraction = (time - from.time).dbl() / (to.time - from.time).dbl();
@@ -70,11 +36,7 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
                 from.position.z + (to.position.z - from.position.z) * fraction);
     }
 
-    /**
-     * Loads and validates the scheduled ferry crossings.
-     * Populates the route and marks whether a scheduled trace is configured.
-     * @throws cRuntimeError if the file, sample tuples, times, or crossing geometry are invalid.
-     */
+    /** Loads and validates the scheduled ferry crossings. */
     void readRoute()
     {
         cModule *mobility = getParentModule()->getSubmodule("mobility");
@@ -86,52 +48,38 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
         const std::string path = getEnvir()->getConfig()->substituteVariables(configuredPath.c_str());
         std::ifstream input(path);
         if (!input)
-            throw cRuntimeError("cannot open ferry route trace '%s'", path.c_str());
+            throw cRuntimeError("cannot open scheduled route trace '%s'", path.c_str());
 
         std::vector<double> values;
         double value;
         while (input >> value) {
             if (!std::isfinite(value))
-                throw cRuntimeError("ferry route trace '%s' contains a non-finite value", path.c_str());
+                throw cRuntimeError("scheduled route trace '%s' contains a non-finite value", path.c_str());
             values.push_back(value);
         }
         if (!input.eof() || values.empty() || values.size() % 4 != 0)
-            throw cRuntimeError("ferry route trace '%s' must contain time,x,y,z quadruples", path.c_str());
+            throw cRuntimeError("scheduled route trace '%s' must contain time,x,y,z quadruples", path.c_str());
 
         for (size_t i = 0; i < values.size(); i += 4) {
             const simtime_t time(values[i]);
             if (time < SIMTIME_ZERO || (!route.empty() && time <= route.back().time))
-                throw cRuntimeError("ferry route times must be nonnegative and strictly increasing");
+                throw cRuntimeError("scheduled route times must be nonnegative and strictly increasing");
             route.push_back({time, inet::Coord(values[i + 1], values[i + 2], values[i + 3])});
         }
         if (route.size() < 2)
-            throw cRuntimeError("ferry route trace must contain at least one crossing");
+            throw cRuntimeError("scheduled route trace must contain at least two points");
 
-        int previousDirection = 0;
+        bool hasMovement = false;
         for (size_t i = 1; i < route.size(); ++i) {
             const inet::Coord& from = route[i - 1].position;
             const inet::Coord& to = route[i].position;
-            if (from.distance(to) < 1e-6)
-                continue; // Repeated coordinates encode a ferry waiting at an endpoint.
-            if (std::abs(from.y) > 1e-6 || std::abs(to.y) > 1e-6 ||
-                    std::abs(from.z + 5) > 1e-6 || std::abs(to.z + 5) > 1e-6 ||
-                    !((std::abs(from.x) < 1e-6 && std::abs(to.x - 6500) < 1e-6) ||
-                      (std::abs(from.x - 6500) < 1e-6 && std::abs(to.x) < 1e-6)))
-                throw cRuntimeError("each ferry movement segment must cross between (0,0,-5) m and (6500,0,-5) m");
-            const int direction = to.x > from.x ? 1 : -1;
-            if (previousDirection == direction)
-                throw cRuntimeError("ferry crossings must alternate direction");
-            previousDirection = direction;
+            hasMovement = hasMovement || from.distance(to) >= 1e-6;
         }
-        if (previousDirection == 0)
-            throw cRuntimeError("ferry route trace contains no crossing");
+        if (!hasMovement)
+            throw cRuntimeError("scheduled route trace contains no movement");
     }
 
-    /**
-     * Schedules the next nonstationary route segment.
-     * Schedules passTimer when another crossing exists.
-     * @throws cRuntimeError if the next crossing start time is in the past.
-     */
+    /** Schedules the next nonstationary route segment. */
     void scheduleNextPass()
     {
         while (nextPass + 1 < route.size() && route[nextPass].position.distance(route[nextPass + 1].position) < 1e-6)
@@ -145,11 +93,7 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
     }
 
   protected:
-    /**
-     * Loads the route and schedules its first pass at the physical stage.
-     * @param stage Current INET initialization stage.
-     * Creates the timer and schedules the next crossing when enabled.
-     */
+    /** Loads the route and schedules its first pass at the physical stage. */
     void initialize(int stage) override
     {
         inet::physicallayer::NoiseSource::initialize(stage);
@@ -161,11 +105,7 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
             scheduleNextPass();
     }
 
-    /**
-     * Starts scheduled passes and delegates unrelated messages to the base.
-     * @param message Owned self-message or message handled by the base noise source.
-     * Starts a transmission when the route timer fires.
-     */
+    /** Starts scheduled passes and delegates unrelated messages to the base. */
     void handleMessage(cMessage *message) override
     {
         if (message == passTimer)
@@ -174,10 +114,7 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
             inet::physicallayer::NoiseSource::handleMessage(message);
     }
 
-    /**
-     * Updates route positions and starts the configured noise transmission.
-     * Sets transmitter endpoint parameters and starts noise transmission.
-     */
+    /** Updates route positions and starts the configured noise transmission. */
     void startTransmission() override
     {
         if (scheduledRoute) {
@@ -202,10 +139,7 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
         inet::physicallayer::NoiseSource::startTransmission();
     }
 
-    /**
-     * Completes a pass segment and schedules its continuation or next crossing.
-     * Ends the base transmission and advances the route timer.
-     */
+    /** Completes a pass segment and schedules its continuation or next crossing. */
     void endTransmission() override
     {
         inet::physicallayer::NoiseSource::endTransmission();
@@ -219,10 +153,7 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
         }
     }
 
-    /**
-     * Uses base sleep scheduling only when no route schedule is configured.
-     * May schedule the base noise source's sleep timer.
-     */
+    /** Uses base sleep scheduling only when no route schedule is configured. */
     void scheduleSleepTimer() override
     {
         if (!scheduledRoute)
@@ -237,13 +168,7 @@ class ScheduledFerryNoiseSource : public inet::physicallayer::NoiseSource
 class ScheduledFerryNoiseTransmitter : public inet::physicallayer::NoiseTransmitter
 {
   public:
-    /**
-     * Creates a noise transmission using scheduled route endpoints when enabled.
-     * @param radio Radio that emits the transmission.
-     * @param packet Optional packet associated with the transmission.
-     * @param startTime Transmission start time.
-     * @return Noise transmission with the configured duration, power, and positions.
-     */
+    /** Creates a noise transmission using scheduled route endpoints when enabled. */
     const inet::physicallayer::ITransmission *createTransmission(const inet::physicallayer::IRadio *radio,
             const inet::Packet *packet, simtime_t startTime) const override
     {
@@ -267,8 +192,7 @@ class ScheduledFerryNoiseTransmitter : public inet::physicallayer::NoiseTransmit
     }
 };
 
-} // namespace underwaterharbour::objects
+} // namespace common::objects
 
-Define_Module(underwaterharbour::objects::ScheduledFerryNoiseSource);
-Define_Module(underwaterharbour::objects::ScheduledFerryNoiseTransmitter);
-Define_Module(underwaterharbour::objects::ScheduledBonnMotionMobility);
+Define_Module(common::objects::ScheduledFerryNoiseSource);
+Define_Module(common::objects::ScheduledFerryNoiseTransmitter);

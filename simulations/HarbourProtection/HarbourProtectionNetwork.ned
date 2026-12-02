@@ -4,10 +4,10 @@ import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.Eth100M;
 import inet.node.inet.StandardHost;
 import underwaterharbour.nodes.AcousticReadyRouter;
-import underwaterharbour.acoustic.BatteryAcousticNode;
+import underwaterharbour.nodes.BatteryAcousticNode;
 import common.acoustic.UnderwaterRadioMedium;
-import underwaterharbour.objects.TargetObject;
-import underwaterharbour.acoustic.AcousticCoverageVisualizer;
+import common.objects.TargetObject;
+import common.visualization.CommunicationRangeVisualizer;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 
 network HarbourProtectionNetwork
@@ -15,11 +15,12 @@ network HarbourProtectionNetwork
     parameters:
         @display("bgb=2200,1400,#145d77,#145d77,1");
         bool enableAcoustic = default(false);
+        bool enableObstruction = default(true);
     submodules:
         radioMedium: UnderwaterRadioMedium if enableAcoustic { @display("p=900,1050;i=block/tunnel"); }
-        obstruction: TargetObject if enableAcoustic;
+        obstruction: TargetObject if enableAcoustic && enableObstruction;
         sceneVisualizer: SceneCanvasVisualizer if enableAcoustic { @display("p=1950,1250;i=block/app;is=vs;t=Scene projection"); }
-        acousticCoverage: AcousticCoverageVisualizer if enableAcoustic;
+        communicationRangeVisualizer: CommunicationRangeVisualizer if enableAcoustic;
         r1: AcousticReadyRouter { parameters: numEthInterfaces = 1; @display("p=400,600;i=device/router"); }
         r2: AcousticReadyRouter { parameters: numEthInterfaces = 2; @display("p=750,600;i=device/router"); }
         r3: AcousticReadyRouter { parameters: numEthInterfaces = 2; @display("p=1100,600;i=device/router"); }

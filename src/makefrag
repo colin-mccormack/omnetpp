@@ -1,2 +1,8 @@
-INCLUDE_PATH += -I$(INET_4_6_0_PROJ)/src
-OBJS += $O/underwaterharbour/objects/ScheduledFerryNoise.o
+INCLUDE_PATH += -I. -I$(INET_4_6_0_PROJ)/src
+MSGCOPTS += -I.
+OBJS += $O/common/objects/ScheduledFerryNoise.o
+OBJS += $O/common/mobility/ScheduledBonnMotionMobility.o
+OBJS += $O/common/acoustic/PassiveAcousticDetector.o
+OBJS += $O/common/acoustic/BandScaledScalarBackgroundNoise.o
+OBJS += $O/common/visualization/CommunicationRangeVisualizer.o
+OBJS += $O/arcticsurveillance/visualization/ArcticSurveillancePositionVisualizer.o

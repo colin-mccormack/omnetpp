@@ -4,11 +4,12 @@
 
 This baseline measures delivery of periodic status reports from seven moving
 underwater acoustic nodes to a fixed terminal host through a fixed underwater
-relay and an Ethernet link. It is the first mobile-reporting slice of the anti-submarine
-scenario. It does not model target detection, classification, or response.
+receiver and an Ethernet link. The nodes also report local passive acoustic
+disturbance measurements; these support a threshold-based detection decision,
+not target classification, localization, or response.
 
-The simulation network is `AntiSubmarineNetwork` and its baseline is
-`AntiSubmarineMobileReporting` in
+The simulation network is `AntiSubmarineNetwork`; its current baseline is the
+`[General]` configuration in
 [`simulations/AntiSubmarine/omnetpp.ini`](../simulations/AntiSubmarine/omnetpp.ini).
 Both this scenario and HarbourProtection include
 [`simulations/omnetpp.ini`](../simulations/omnetpp.ini), which holds the shared
@@ -38,15 +39,17 @@ accessed 2026-11-06.
 
 ## Topology, coordinates, and movement
 
-There are seven mobile nodes, one fixed relay at `(1700, 600, -100)` m, and a
-terminal host at `(1700, 600, 0)` m. The relay hands decoded reports to that
-host over a direct `Eth100M` Ethernet link using UDP. The maximum logical
+There are seven mobile nodes, one fixed acoustic receiver at `(1700, 600, -100)` m, and a
+terminal host at `(1700, 600, 0)` m. The receiver accepts acoustic reports and hands them to that host over a direct
+`Eth100M` Ethernet link using UDP. Its radio is receive-only and has no acoustic
+transmit connection. Mobile nodes retain the existing opportunistic acoustic
+forwarding behavior. The maximum logical
 acoustic link distance is 5 km in three dimensions.
 
 Mobile starting positions reuse the HarbourProtection battery coordinates,
 scaled so the farthest pair is 30 km apart and translated to center that pair
-on the relay/collection-point x/y. All mobiles start at z = -100 m. The four
-nodes farthest from the relay (display labels a, b, e, f) move at 3 knots (1.54333 m/s)
+on the receiver/collection-point x/y. All mobiles start at z = -100 m. The four
+nodes farthest from the receiver (display labels a, b, e, f) move at 3 knots (1.54333 m/s)
 and also produce the larger report. The remaining three move at 0.5 knots
 (0.257222 m/s). Each mobile receives a seeded uniform initial heading, travels
 in straight segments, and reflects its velocity at the 15 km circular boundary
@@ -68,9 +71,9 @@ Each mobile generates a 60-byte status report every 60 seconds, beginning at
 time zero. The four faster mobiles also generate a 180-byte report every 30
 seconds, beginning at time zero. Every report is broadcast acoustically. A
 mobile forwards a successfully decoded report only when its own current
-three-dimensional distance to the relay is strictly less than the sender
+three-dimensional distance to the receiver is strictly less than the sender
 position carried in that transmission. A node does not inspect other mobile
-positions. The relay accepts each unique decoded report and hands it to the
+positions. The receiver accepts each unique decoded report and hands it to the
 terminal host over UDP and Ethernet.
 
 Originators and eligible forwarders use unslotted ALOHA: each draws an
@@ -80,7 +83,7 @@ The configured 30% packet-error probability is independently applied at each
 receiver, and PHY error-marked frames are discarded. Each node records report
 identities and ignores repeats. While waiting to forward, it cancels its
 pending copy if it overhears that report from a sender at least as close to
-the relay as itself. This suppression uses overheard broadcasts only; mobile
+the receiver as itself. This suppression uses overheard broadcasts only; mobile
 nodes do not communicate directly. Random backoff and suppression reduce
 duplicate transmissions but cannot prevent all collisions or duplicates.
 Strict distance progress and per-node duplicate state prevent forwarding
@@ -88,13 +91,17 @@ loops.
 
 ### Status payload bytes and hop logging
 
-AntiSubmarine status reports carry the shared typed `AcousticNodeStatus`
-`FieldsChunk`, with `nodeId` and `sentAt` set when the report is created. Its
+AntiSubmarine status reports carry the AntiSubmarine-only
+`AcousticNodeStatusDetection` `FieldsChunk`, with node ID, report time, latest
+completed mean packetless-disturbance power, and signal-present duration. A
+sample-available flag distinguishes the initial report from one with a detector
+sample. Power is encoded in 0.1 dBm units and duration in milliseconds. The
 modeled chunk length remains 60 B or 180 B; the separate radio header is 1 B.
-The wire payload remains unchanged: two ASCII bytes for `nodeId` (`n0`–`n6`),
-then the timestamp rounded to signed nanoseconds and encoded big-endian in eight
-bytes, then zero padding to the modeled payload length. Human-readable logs use
-display labels a–g for n0–n6 in node-ID fields, packet names, and mobile-node
+The fields occupy 19 bytes and the remaining payload is zero padding. The
+terminal derives a detection when reported power meets its configured threshold
+and signal-present duration meets the configured minimum. Standalone 64 B
+detector alert/check packets are not sent by AntiSubmarine. Human-readable logs
+use display labels a–g for n0–n6 in node-ID fields, packet names, and mobile-node
 paths. This presentation mapping is shared with HarbourProtection through
 `src/common/format/NodeLabels.h`; the CSV `payload_hex` column still contains
 the original payload bytes, excluding the radio header.
@@ -113,22 +120,24 @@ Accepted reports at the terminal host are also written to
 payload length, complete payload hex, and `hop_history`. The history is a
 semicolon-separated list of `node|received_time_s|sent_time_s` records. Mobile
 receive time is when that node accepts a useful, error-free copy for forwarding;
-the relay receive time is when it accepts the report, and the relay send time
+the receiver receive time is when it accepts the report, and the receiver send time
 is when IPv4 hands its UDP packet to Ethernet. The final receiver is not added
 as a forwarding hop. The diagnostic history is stored as packet metadata and
-does not contribute to the 60 B/180 B modeled payload. AntiSubmarine-only
-battery and detection fields remain empty.
-Docker's `/results` mount maps both CSVs into the host run directory. The
+does not contribute to the 60 B/180 B modeled payload. Terminal CSV rows record
+the derived detection count, disturbance power, signal-present duration, and
+sample-availability flag.
 packet-hop CSV columns
 are event time in seconds, event, node, from/to node labels, source ID,
 sequence, payload length in bytes, decoded payload ID, send time in
 nanoseconds, and full payload hex. Mobile-node labels in these columns use
-a–g; relay and broadcast labels retain their existing names. In Qtenv, inspect the **Log** view; in
-Cmdenv, inspect the terminal output; Docker captures the same log in
-`cmdenv.log`. To inspect the first rows of the default run:
+a–g; receiver and broadcast labels retain their existing names. In Qtenv,
+inspect the **Log** view; in Cmdenv, inspect the terminal output or the log
+file captured by the launch command. The dated verification commands below use the earlier
+`AntiSubmarineMobileReporting` name and historical output paths. For a current
+run, use the selected configuration and result directory:
 
 ```sh
-head -5 simulations/Results/AntiSubmarine/AntiSubmarineMobileReporting-Run0/AntiSubmarineMobileReporting-0-packet-hops.csv
+head -5 simulations/Results/AntiSubmarine/General-Run0/General-0-packet-hops.csv
 ```
 
 The payload hex begins with the original two-byte ASCII node ID and the 8-byte
@@ -150,8 +159,8 @@ Recorded metrics are:
 
 - `status60PacketsGenerated` and `status180PacketsGenerated`: emitted reports,
   in packets, from each mobile app.
-- `reportsReceivedAtRelay`: reports accepted by the relay, in packets.
-- `reportsForwardedByRelay`: unique reports handed from relay to terminal via
+- `reportsReceivedAtReceiver`: reports accepted by the receiver, in packets.
+- `reportsForwardedByReceiver`: unique reports handed from receiver to terminal via
   UDP, in packets.
 - `collectorReportsReceived`: unique reports accepted by the Ethernet terminal
   host, in packets.
@@ -167,7 +176,12 @@ counts unique reports because each report has one selected next hop per stage.
 No acceptance threshold has been specified. Results describe this seeded
 baseline only and are not an estimate of real-world system reliability.
 
-## Verification record
+## Historical verification record
+
+The dated runs in this section used earlier versions of the INI configuration
+and source tree. Their configuration names and result paths are retained as
+provenance; use the current `[General]` baseline and named variants for new
+runs.
 
 - Environment: OMNeT++ 6.4.0, build `260506-2cf25223fe`; INET 4.6.0; WSL;
   Cmdenv and Qtenv startup exercised. A debug build using `libINET_dbg` passed.
@@ -180,7 +194,7 @@ baseline only and are not an estimate of real-world system reliability.
 - Full baseline: `AntiSubmarineMobileReporting`, run 0, seeds 12345/12346,
   warm-up 0, configured 259,200 s. It completed 3,574,403 events in 201.0 s
   wall time and peaked at approximately 1.26 GiB RSS. It recorded the expected
-  generated counts (64,811 total), 2,812 relay receipts/forwards, and 1,189
+  generated counts (64,811 total), 2,812 receiver receipts/forwards, and 1,189
   collection-point receipts (1.83% delivery ratio). Mean delay among delivered
   reports was 178.73 s. Mobile queues held 1,682 reports at stop. This low
   delivery ratio and queueing are visible baseline outcomes requiring protocol
@@ -266,14 +280,14 @@ HarbourProtection files under `/tmp/harbour-typed-{baseline,candidate}`.
 ### Broadcast forwarding and Ethernet terminal verification (2026-11-16)
 
 AntiSubmarine reports now broadcast to all acoustic receivers. Each successfully
-decoding mobile compares its own and the relay's positions with the sender
+decoding mobile compares its own and the receiver's positions with the sender
 position in the frame. A uniform 0–5 s unslotted ALOHA delay is used by report
 originators and eligible forwarders. Hearing an equal-or-closer copy cancels a
 pending forward, and per-node report history prevents repeat forwarding. The
 receiver rechecks progress when its backoff expires so movement during the
 delay cannot reverse the hop. The 5 s window was confirmed by the user. Report
 sizes, report-generation intervals, node IDs, timestamps, and CSV columns
-remain unchanged. The fixed relay sends each accepted report over UDP and the
+remain unchanged. The fixed receiver sends each accepted report over UDP and the
 direct Ethernet link to the terminal host.
 
 Build and runs used OMNeT++ 6.4.0 (build `260506-2cf25223fe`) and INET 4.6.0
@@ -299,7 +313,7 @@ with the same OMNeT++/INET versions; output is in
 and image assets. Its 20 s launch check was stopped by `timeout` before normal
 shutdown; visual placement was not inspected, and the forced stop reported
 undisposed-message warnings. Qtenv should be opened using the steps in
-`docs/RUNNING.md` to inspect the acoustic relay and Ethernet terminal layout.
+`docs/RUNNING.md` to inspect the acoustic receiver and Ethernet terminal layout.
 
 Version-matched source references checked 2026-11-16: OMNeT++ 6.4.0
 [Simulation Manual](https://doc.omnetpp.org/omnetpp/manual/); INET 4.6.0
@@ -313,3 +327,50 @@ OMNeT++ INI includes are resolved relative to the including INI file in the
 installed 6.4.0 source (`src/envir/inifilereader.cc`, checked 2026-11-06).
 INET 4.6.0's `RadioMedium.ned` defines `sameTransmissionStartTimeCheck` values
 including `ignore`; see the [version-matched source](https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/physicallayer/wireless/common/medium/RadioMedium.ned).
+
+## Status-carried detector readings
+
+AntiSubmarine uses the separate `AcousticNodeStatusDetection` message format;
+HarbourProtection continues to use `AcousticNodeStatus`. The 60 B and 180 B
+AntiSubmarine payload lengths are unchanged. At 120 s, run 0, with 0 s warm-up
+and shared seeds 12345/12346, the boat-present smoke run delivered 6 status
+reports to the terminal (3 of each size), of which 4 carried detector samples
+and 1 derived positive. The boat-absent run delivered 6 status reports (3 of
+each size), of which 4 carried samples and none were positive. No standalone
+64 B detector packets appeared in the packet-hop log. These are short model
+checks, not physical validation or full-duration experiment results.
+
+The debug build passed with OMNeT++ 6.4.0 and INET 4.6.0. ArcticSurveillance
+boat-absent and HarbourProtection boat-absent 120 s smoke runs also completed.
+Qtenv was not exercised for this change.
+
+
+### Receiver-role and source-specific PER verification (2026-11-30)
+
+The fixed AntiSubmarine endpoint is now `AntiSubmarineReceiver` with role
+`receiver`; it extends `StandardHost`, receives acoustic frames, and forwards
+accepted reports over UDP/Ethernet. Its acoustic app output is left unconnected
+and its radio starts in receiver mode. Mobile apps retain role `mobile` and
+continue forwarding eligible reports. Both ArcticSurveillance and AntiSubmarine
+use the same fixed endpoint role value, `receiver`.
+
+Arctic receiver PER resolution uses the shared medium PER as its fallback, then
+an optional receiver-wide ramp, then an optional source-local ramp configured
+on that source node. The source ramp is keyed by `nodeId`; there is no special
+case for `n1`. The baseline config places the existing 0.3-to-0.5, 0-to-7-day
+ramp on `battery[1]`. The receiver-wide ramp config disables source-local ramps
+so its 0.1-to-0.8 profile applies to all sources.
+
+A forced debug build and three 1-second Cmdenv startup checks used OMNeT++
+6.4.0 (build `260506-2cf25223fe`) and INET 4.6.0. The build command was
+`opp_env run inet-4.6.0 -c "make -B -C src MODE=debug -j2"`. Runs used run 0
+and a 1-second stop override for `General` in
+`ArcticSurveillance/omnetpp.ini`, `ArcticSurveillanceReceiverPerRamp`, and
+`General` in `AntiSubmarine/omnetpp.ini`. All three initialized and reached
+the stop time. Arctic logs showed the source-local n1 ramp endpoints (0.3 at
+0 s and 0.5 at 604800 s) and the receiver-wide ramp endpoints (0.1 at 100 s
+and 0.8 at 500 s). AntiSubmarine initialized the renamed receiver. Logs and
+results are under `/tmp/arctic-consistency-smoke`,
+`/tmp/arctic-ramp-smoke`, and `/tmp/antisubmarine-receiver-smoke`. Qtenv,
+full-duration runs, and packet delivery/metric counts were not checked in this
+smoke.

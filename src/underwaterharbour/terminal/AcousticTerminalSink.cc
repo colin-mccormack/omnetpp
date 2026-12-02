@@ -13,6 +13,7 @@
 #include "inet/applications/udpapp/UdpSink.h"
 #include "../../common/packets/AcousticNodeAlert_m.h"
 #include "../../common/packets/AcousticNodeStatus_m.h"
+#include "../../common/packets/AcousticNodeAlertEncoding.h"
 #include "../../common/format/NodeLabels.h"
 #include "../../common/format/TextEncoding.h"
 
@@ -24,10 +25,7 @@ using acousticcommon::format::displayNodeLabel;
 
 namespace {
 
-/**
- * Decoded payload fields shared by CSV and simulation-log output.
- * The byte vector retains the fixed-length wire representation.
- */
+/** Decoded payload fields shared by CSV and simulation-log output. */
 struct LoggedPayload {
     std::string type;
     std::string nodeId;
@@ -44,11 +42,7 @@ struct LoggedPayload {
     std::vector<uint8_t> bytes;
 };
 
-/**
- * Formats a measurement with 17 significant digits.
- * @param value Numeric value to format.
- * @return Decimal text suitable for round-tripping a double.
- */
+/** Formats a measurement with 17 significant digits. */
 std::string formatDouble(double value)
 {
     std::ostringstream result;
@@ -56,13 +50,7 @@ std::string formatDouble(double value)
     return result.str();
 }
 
-/**
- * Appends an integer's bytes in big-endian order.
- * @tparam Integer Signed or unsigned integer type.
- * @param bytes Destination byte vector.
- * @param value Value whose two's-complement bit pattern is appended.
- * Appends sizeof(Integer) bytes to bytes.
- */
+/** Appends an integer's bytes in big-endian order. */
 template <typename Integer>
 void appendBigEndian(std::vector<uint8_t>& bytes, Integer value)
 {
@@ -72,23 +60,14 @@ void appendBigEndian(std::vector<uint8_t>& bytes, Integer value)
         bytes.push_back(static_cast<uint8_t>((bits >> shift) & 0xff));
 }
 
-/**
- * Extracts the suffix following the packet name's final '#'.
- * @param packetName Packet name containing the sequence suffix.
- * @return Suffix text, or an empty string if no marker is present.
- */
+/** Extracts the suffix following the packet name's final '#'. */
 std::string packetSequence(const std::string& packetName)
 {
     const std::string::size_type marker = packetName.rfind('#');
     return marker == std::string::npos ? "" : packetName.substr(marker + 1);
 }
 
-/**
- * Decodes a status chunk and builds its 20-byte wire representation.
- * @param status Typed acoustic status payload.
- * @return Decoded fields and padded payload bytes.
- * @throws cRuntimeError if the node ID is not one byte.
- */
+/** Decodes a status chunk and builds its 20-byte wire representation. */
 LoggedPayload makeStatusPayload(const AcousticNodeStatus& status)
 {
     LoggedPayload payload;
@@ -110,11 +89,7 @@ LoggedPayload makeStatusPayload(const AcousticNodeStatus& status)
     return payload;
 }
 
-/**
- * Decodes an alert chunk and builds its 64-byte wire representation.
- * @param alert Typed acoustic alert payload.
- * @return Decoded fields and padded payload bytes.
- */
+/** Decodes an alert chunk and builds its 64-byte wire representation. */
 LoggedPayload makeAlertPayload(const AcousticNodeAlert& alert)
 {
     LoggedPayload payload;
@@ -135,38 +110,22 @@ LoggedPayload makeAlertPayload(const AcousticNodeAlert& alert)
             + " meanDetectionTimeMs=" + payload.meanDetectionTimeMs
             + " acousticNoisePowerDeciDbm=" + std::to_string(alert.getReceivedPowerDeciDbm());
 
-    payload.bytes.push_back(static_cast<uint8_t>(alert.getNodeId()));
-    appendBigEndian(payload.bytes, static_cast<int64_t>(alert.getSentAtMs()));
-    appendBigEndian(payload.bytes, static_cast<int32_t>(alert.getXMeters()));
-    appendBigEndian(payload.bytes, static_cast<int32_t>(alert.getYMeters()));
-    appendBigEndian(payload.bytes, static_cast<int32_t>(alert.getBatteryTtlSec()));
-    appendBigEndian(payload.bytes, static_cast<int32_t>(alert.getDetectionCount()));
-    appendBigEndian(payload.bytes, static_cast<int64_t>(alert.getMeanDetectionTimeMs()));
-    appendBigEndian(payload.bytes, static_cast<int32_t>(alert.getReceivedPowerDeciDbm()));
-    payload.bytes.resize(64, 0);
+    payload.bytes = acousticcommon::packets::encodeAcousticNodeAlert(alert);
     return payload;
 }
 
 } // namespace
 
-/**
- * Receives acoustic reports, records terminal metrics, and logs payload content.
- * Status and alert chunks are decoded into CSV fields and fixed-length bytes.
- */
-class AcousticTerminalSink : public inet::UdpSink {
+/** Receives acoustic reports, records terminal metrics, and logs payload content. */
+class AcousticTerminalSink : public inet::UdpSink
+{
   private:
     std::set<std::string> receivedAlerts;
     std::string packetLogFile;
     simsignal_t statusReceivedSignal, alertReceivedSignal, phyErrorDroppedSignal;
     simsignal_t reportReceivedPowerSignal;
 
-    /**
-     * Writes one decoded payload and its full byte representation.
-     * @param packet Accepted INET packet supplying the packet name.
-     * @param payload Decoded fields and encoded payload bytes.
-     * Appends one CSV row and an EV_INFO log entry.
-     * @throws cRuntimeError if the CSV file cannot be opened for append.
-     */
+    /** Writes one decoded payload and its full byte representation. */
     void logAcceptedPacket(const inet::Packet *packet, const LoggedPayload& payload)
     {
         const std::string hex = bytesToHex(payload.bytes);
@@ -201,12 +160,7 @@ class AcousticTerminalSink : public inet::UdpSink {
     }
 
   protected:
-    /**
-     * Registers terminal counters and initializes the message CSV.
-     * @param stage Current INET initialization stage.
-     * Registers signals and truncates the configured CSV at local stage.
-     * @throws cRuntimeError if the output path is missing or cannot be opened.
-     */
+    /** Registers terminal counters and initializes the message CSV. */
     void initialize(int stage) override
     {
         inet::UdpSink::initialize(stage);
@@ -231,12 +185,7 @@ class AcousticTerminalSink : public inet::UdpSink {
                   "mean_detection_time_ms,received_power_dbm,payload_content,payload_hex,hop_history\n";
     }
 
-    /**
-     * Drops corrupted packets or logs a typed payload before UDP accounting.
-     * @param packet Received UDP packet; ownership is passed to this method.
-     * Emits receive/drop signals, writes accepted payloads, and consumes the packet.
-     * @throws cRuntimeError if the payload is not a supported acoustic type.
-     */
+    /** Drops corrupted packets or logs a typed payload before UDP accounting. */
     void processPacket(inet::Packet *packet) override
     {
         if (packet->hasBitError()) {

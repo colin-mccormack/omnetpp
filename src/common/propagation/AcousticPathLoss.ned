@@ -12,6 +12,9 @@ module AcousticPathLoss extends Module like IPathLoss
         // Stationary standard deviation and exponential correlation time of transmission-loss variation.
         double fluctuationStdDev @unit(dB) = default(0dB);
         double fluctuationCorrelationTime @unit(s) = default(1s);
+        double lowFrequencyFluctuationFrequency @unit(Hz) = default(0Hz);
+        double lowFrequencyFluctuationStdDev @unit(dB) = default(0dB);
+        double lowFrequencyFluctuationCorrelationTime @unit(s) = default(0s);
         @class(acousticcommon::propagation::AcousticPathLoss);
         @display("i=block/control;t=Underwater spreading and absorption");
 }

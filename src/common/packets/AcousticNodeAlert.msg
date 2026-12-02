@@ -1,15 +1,17 @@
 import inet.common.INETDefs;
 import inet.common.packet.chunk.Chunk;
 
-// Shared typed alert payload; applications set the modeled payload length for their scenario.
+// Wire layout: 1 + 8 + 4 + 4 + 4 + 4 + 8 + 4 = 37 B of encoded fields;
+// 27 B of zero padding brings the total modeled payload to 64 B.
+// hopHistory is simulation metadata and contributes 0 wire bytes.
 class AcousticNodeAlert extends inet::FieldsChunk {
-    char nodeId;                    // battery identifier (a-g)
-    long sentAtMs;                  // alert creation time (ms)
-    int xMeters;                    // battery east-west coordinate (m)
-    int yMeters;                    // battery north-south coordinate (m)
-    int batteryTtlSec;              // remaining battery lifetime (s)
-    int detectionCount;              // 1 when detected; 0 for a completed negative check
-    long meanDetectionTimeMs;         // positive check completion time (ms); 0 when not detected
-    int receivedPowerDeciDbm;         // mean locally received power in 0.1 dBm units; -2000 means no signal observed
-    string hopHistory;                // diagnostic node/receive/send history; not part of modeled payload bytes
+    char nodeId; // @byte(1) Battery identifier (a-g).
+    long sentAtMs; // @byte(8) Alert creation time in milliseconds, signed big-endian.
+    int xMeters; // @byte(4) Battery east-west coordinate in metres, signed big-endian.
+    int yMeters; // @byte(4) Battery north-south coordinate in metres, signed big-endian.
+    int batteryTtlSec; // @byte(4) Remaining battery lifetime in seconds, signed big-endian.
+    int detectionCount; // @byte(4) 1 for detection; 0 for completed negative check, signed big-endian.
+    long meanDetectionTimeMs; // @byte(8) Positive-check time in milliseconds, signed big-endian; 0 otherwise.
+    int receivedPowerDeciDbm; // @byte(4) Mean received power in 0.1 dBm units, signed big-endian.
+    string hopHistory; // 0 bytes on wire; diagnostic metadata.
 }

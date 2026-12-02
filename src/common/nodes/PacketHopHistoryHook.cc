@@ -7,6 +7,7 @@
 #include "inet/networklayer/contract/INetfilter.h"
 #include "../packets/AcousticHopHistory.h"
 #include "../packets/AcousticNodeStatus_m.h"
+#include "../packets/AcousticNodeStatusDetection_m.h"
 #include "../packets/AcousticNodeAlert_m.h"
 
 using namespace omnetpp;
@@ -20,21 +21,21 @@ class PacketHopHistoryHook : public inet::SimpleModule, public inet::NetfilterBa
     // Name the two events so receive and send timestamp handling stays explicit.
     enum class HopEvent { RECEIVED, SENT };
 
-    // Append this router's receive time before IPv4 decides what to do with a report.
+    /** Appends this router's receive time before IPv4 processes a report. */
     inet::INetfilter::IHook::Result recordReceive(inet::Packet *packet)
     {
         updatePacketHistory(packet, HopEvent::RECEIVED);
         return inet::INetfilter::IHook::ACCEPT;
     }
 
-    // Close this router's open hop when IPv4 hands the report to its outgoing interface.
+    /** Closes this router's hop when IPv4 hands the report to its outgoing interface. */
     inet::INetfilter::IHook::Result recordSend(inet::Packet *packet)
     {
         updatePacketHistory(packet, HopEvent::SENT);
         return inet::INetfilter::IHook::ACCEPT;
     }
 
-    // Update a typed report chunk without changing its modeled data length.
+    /** Updates a typed report chunk without changing its modeled data length. */
     template <typename Payload>
     void updatePayloadHistory(inet::Packet *packet, HopEvent event, inet::b payloadLength)
     {
@@ -52,25 +53,25 @@ class PacketHopHistoryHook : public inet::SimpleModule, public inet::NetfilterBa
         packet->insertAtBack(payload);
     }
 
-    // Choose the shared status or alert chunk based on its established packet name.
+    /** Selects the status or alert chunk from the packet name. */
     void updatePacketHistory(inet::Packet *packet, HopEvent event)
     {
         const std::string packetName = packet->getName();
-        if (packetName.rfind("Status-", 0) == 0)
-            updatePayloadHistory<AcousticNodeStatus>(packet, event, inet::B(20));
-        else if (packetName.rfind("Status60-", 0) == 0)
-            updatePayloadHistory<AcousticNodeStatus>(packet, event, inet::B(60));
+        if (packetName.rfind("Status60-", 0) == 0)
+            updatePayloadHistory<AcousticNodeStatusDetection>(packet, event, inet::B(60));
         else if (packetName.rfind("Status180-", 0) == 0)
-            updatePayloadHistory<AcousticNodeStatus>(packet, event, inet::B(180));
+            updatePayloadHistory<AcousticNodeStatusDetection>(packet, event, inet::B(180));
+        else if (packetName.rfind("Status-", 0) == 0)
+            updatePayloadHistory<AcousticNodeStatus>(packet, event, inet::B(20));
         else if (packetName.rfind("Alert-", 0) == 0)
             updatePayloadHistory<AcousticNodeAlert>(packet, event, inet::B(64));
     }
 
   protected:
-    // INET initializes hook modules at the same stages as the network stack.
+    /** Returns the initialization stage count required by the INET network stack. */
     int numInitStages() const override { return inet::NUM_INIT_STAGES; }
 
-    // Register with IPv4 once its network-layer stage is being initialized.
+    /** Registers this hook with IPv4 at the network-layer initialization stage. */
     void initialize(int stage) override
     {
         inet::SimpleModule::initialize(stage);
@@ -80,26 +81,26 @@ class PacketHopHistoryHook : public inet::SimpleModule, public inet::NetfilterBa
         }
     }
 
-    // This module observes IPv4 hooks and does not process scheduled messages.
+    /** Rejects messages because this module only observes IPv4 hooks. */
     void handleMessage(cMessage *) override
     {
         throw cRuntimeError("PacketHopHistoryHook does not receive messages");
     }
 
   public:
-    // Record the time this router receives a forwarded report.
+    /** Records when this router receives a forwarded report. */
     Result datagramPreRoutingHook(inet::Packet *packet) override { return recordReceive(packet); }
 
-    // Leave INET's forwarding decision unchanged.
+    /** Accepts forwarded datagrams without changing INET's decision. */
     Result datagramForwardHook(inet::Packet *) override { return inet::INetfilter::IHook::ACCEPT; }
 
-    // Record the time this router hands a report to its outgoing interface.
+    /** Records when this router hands a report to its outgoing interface. */
     Result datagramPostRoutingHook(inet::Packet *packet) override { return recordSend(packet); }
 
-    // Local application delivery is not an intermediate forwarding hop.
+    /** Accepts locally received datagrams without recording a forwarding hop. */
     Result datagramLocalInHook(inet::Packet *) override { return inet::INetfilter::IHook::ACCEPT; }
 
-    // Local application traffic starts its path in the application, not this hook.
+    /** Accepts locally originated datagrams without recording an intermediate hop. */
     Result datagramLocalOutHook(inet::Packet *) override { return inet::INetfilter::IHook::ACCEPT; }
 };
 

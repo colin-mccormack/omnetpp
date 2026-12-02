@@ -15,23 +15,17 @@
 #include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/SignalTag_m.h"
-#include "AcousticPassiveSensorApp.h"
+#include "../../common/acoustic/AcousticDetection.h"
+#include "../../common/acoustic/ReceiverPerRamp.h"
 #include "../../common/packets/AcousticNodeAlert_m.h"
 #include "../../common/packets/AcousticNodeStatus_m.h"
 #include "../../common/packets/AcousticHopHistory.h"
 #include "../../common/format/NodeLabels.h"
 
 using namespace omnetpp;
+using acousticcommon::acoustic::AcousticDetection;
 
-/**
- * Maps a static physical coordinate in metres to the Qtenv canvas.
- *
- * @param node Battery or router compound module whose display position is updated.
- * @param xMetres East-west physical position in metres.
- * @param yMetres North-south physical position in metres.
- * Updates only Qtenv presentation. It does not modify the INET
- *     mobility position, radio range, routing, or event schedule.
- */
+/** Maps a static physical coordinate in metres to the Qtenv canvas. */
 static void updateQtenvPosition(cModule *node, double xMetres, double yMetres) {
     const double pixelsPerMetre = 0.1166666667;
     const double originX = 400;
@@ -42,15 +36,7 @@ static void updateQtenvPosition(cModule *node, double xMetres, double yMetres) {
     node->getDisplayString().setTagArg("p", 1, canvasY.c_str());
 }
 
-/**
- * Returns and validates the shared underwater-medium packet error rate.
- *
- * Battery applications and router gateways are two levels below the network
- * module, where the shared UnderwaterRadioMedium is declared.
- * @param receiver Battery app or gateway whose parent network contains the medium.
- * @return Configured packet error probability in the inclusive range [0, 1].
- * @throws cRuntimeError if the medium parameter is missing or invalid.
- */
+/** Returns and validates the shared underwater-medium packet error rate. */
 static double getUnderwaterPacketErrorRate(cModule *receiver) {
     cModule *medium = receiver->findModuleByPath("^.^.radioMedium");
     if (medium == nullptr || !medium->hasPar("packetErrorRate"))
@@ -63,12 +49,7 @@ static double getUnderwaterPacketErrorRate(cModule *receiver) {
 
 enum class AcousticMessageType { STATUS, ALERT };
 
-/**
- * Identifies the typed payload in an acoustic or terminal INET packet.
- * @param packet Packet whose payload must be an acoustic status or alert.
- * @return The matching status or alert message type.
- * @throws cRuntimeError if the payload has an unsupported type.
- */
+/** Identifies the typed payload in an acoustic or terminal INET packet. */
 static AcousticMessageType getAcousticMessageType(const inet::Packet *packet) {
     const inet::Ptr<const inet::Chunk> payload = packet->peekData();
     if (inet::dynamicPtrCast<const AcousticNodeStatus>(payload) != nullptr)
@@ -78,46 +59,24 @@ static AcousticMessageType getAcousticMessageType(const inet::Packet *packet) {
     throw cRuntimeError("packet %s does not contain an acoustic status or alert payload", packet->getName());
 }
 
-/**
- * A typed acoustic report carried by INET's shared radio medium.
- *
- * Each receiver owns an INET-created duplicate. The frame stores immutable
- * report identity and mutable current-hop metadata; it owns its packet chunks
- * and tags through inet::Packet.
- */
-class AcousticFrame : public inet::Packet {
+/** A typed acoustic report carried by INET's shared radio medium. */
+class AcousticFrame : public inet::Packet
+{
   public:
     std::string source, sender, nextHop;
     std::string hopHistory;
     int sequence = 0;
 
-    /**
-     * Creates an empty acoustic frame.
-     * @param name Optional packet name; nullptr uses the INET default.
-     * @ownership Caller owns the frame until it sends or deletes it.
-     */
+    /** Creates an empty acoustic frame. */
     AcousticFrame(const char *name = nullptr) : inet::Packet(name) {}
-    /**
-     * Copies packet contents, tags, and acoustic hop metadata.
-     * @param other Frame whose packet and routing state are copied.
-     */
+    /** Copies packet contents, tags, and acoustic hop metadata. */
     AcousticFrame(const AcousticFrame& other) : inet::Packet(other), source(other.source), sender(other.sender),
         nextHop(other.nextHop), hopHistory(other.hopHistory), sequence(other.sequence) {}
-    /**
-     * Creates an independent frame duplicate.
-     * @return Heap-allocated copy for OMNeT++ message duplication.
-     */
+    /** Creates an independent frame duplicate. */
     AcousticFrame *dup() const override { return new AcousticFrame(*this); }
 };
 
-/**
- * Records radio quality values attached to a packet that reached its app.
- * @param module Component that emits the measured values.
- * @param packet Received packet carrying INET signal-power and SNIR tags.
- * @param receivedPowerSignal Signal used for received power in dBm.
- * @param minimumSnirSignal Signal used for minimum SNIR in dB.
- * @throws cRuntimeError if either required indication is absent.
- */
+/** Records radio quality values attached to a packet that reached its app. */
 static void recordReceptionQuality(cComponent *module, const inet::Packet *packet,
         simsignal_t receivedPowerSignal, simsignal_t minimumSnirSignal)
 {
@@ -133,13 +92,7 @@ static void recordReceptionQuality(cComponent *module, const inet::Packet *packe
     module->emit(minimumSnirSignal, minimumSnirDb);
 }
 
-/**
- * Parses the configured semicolon-separated next-hop map.
- *
- * @param text A map such as "a=r1;b=a".
- * @return A source-to-next-hop map owned by the caller.
- * @throws cRuntimeError when an entry is malformed or appears more than once.
- */
+/** Parses the configured semicolon-separated next-hop map. */
 static std::map<std::string, std::string> parseRouteMap(const char *text) {
     std::map<std::string, std::string> routes;
     std::stringstream stream(text);
@@ -154,11 +107,7 @@ static std::map<std::string, std::string> parseRouteMap(const char *text) {
     return routes;
 }
 
-/**
- * Sets the Qtenv animation name for the current acoustic hop.
- * @param frame Owned frame whose name is updated in place.
- * Changes presentation metadata only.
- */
+/** Sets the Qtenv animation name for the current acoustic hop. */
 static void updateFrameName(AcousticFrame *frame) {
     // The payload type determines the first word in the animation label.
     const AcousticMessageType messageType = getAcousticMessageType(frame);
@@ -183,14 +132,14 @@ static void updateFrameName(AcousticFrame *frame) {
     frame->setName(frameName.c_str());
 }
 
-class BatteryAcousticApp : public cSimpleModule {
+class BatteryAcousticApp : public cSimpleModule
+{
   private:
     std::string id, nextHop;
     int nextSequence = 0;
     bool alive = true;
     double packetErrorRate = 0;
-    double receiverPerStart = -1, receiverPerEnd = -1;
-    simtime_t receiverPerStartTime = SIMTIME_ZERO, receiverPerEndTime = SIMTIME_ZERO;
+    acousticcommon::acoustic::ReceiverPerRamp receiverPerRamp;
     long generated = 0, forwarded = 0, transmitted = 0;
     std::deque<AcousticFrame *> transmitQueue;
     cMessage *statusTimer = nullptr, *slotTimer = nullptr, *expiryTimer = nullptr;
@@ -199,23 +148,7 @@ class BatteryAcousticApp : public cSimpleModule {
     simsignal_t receiverPerDroppedSignal, phyErrorDroppedSignal, interferenceDetectedSignal;
     simsignal_t receivedPowerSignal, minimumSnirSignal;
 
-    /** Returns the battery-specific linearly ramped PER, or the shared fallback. */
-    double getCurrentPacketErrorRate() const {
-        if (receiverPerStart < 0)
-            return packetErrorRate;
-        if (simTime() <= receiverPerStartTime)
-            return receiverPerStart;
-        if (simTime() >= receiverPerEndTime)
-            return receiverPerEnd;
-        const double fraction = (simTime() - receiverPerStartTime).dbl() /
-                (receiverPerEndTime - receiverPerStartTime).dbl();
-        return receiverPerStart + fraction * (receiverPerEnd - receiverPerStart);
-    }
-
-    /**
-     * Creates a frame with this battery's current route identity.
-     * @return Newly allocated frame owned by the caller.
-     */
+    /** Creates a frame with this battery's current route identity. */
     AcousticFrame *createFrame() {
         auto *frame = new AcousticFrame;
         frame->source = id;
@@ -226,19 +159,12 @@ class BatteryAcousticApp : public cSimpleModule {
         return frame;
     }
 
-    /**
-     * Queues a report for this battery's next TDMA slot.
-     * @param frame Report transferred to this application; it is not sent or duplicated here.
-     * Adds the frame to the transmit queue.
-     */
+    /** Queues a report for this battery's next TDMA slot. */
     void queueFrame(AcousticFrame *frame) {
         transmitQueue.push_back(frame);
     }
 
-    /**
-     * Creates and queues the periodic battery status report.
-     * Emits the generated-status signal and increments the report count.
-     */
+    /** Creates and queues the periodic battery status report. */
     void generateStatusReport() {
         auto *frame = createFrame();
         auto payload = inet::makeShared<AcousticNodeStatus>();
@@ -253,11 +179,7 @@ class BatteryAcousticApp : public cSimpleModule {
         ++generated;
     }
 
-    /**
-     * Encodes a listening-window result as a queued alert.
-     * @param detection Completed passive-listening result to encode.
-     * Emits the generated-alert signal and increments the report count.
-     */
+    /** Encodes a listening-window result as a queued alert. */
     void generateDetectionAlert(const AcousticDetection *detection) {
         auto *frame = createFrame();
 
@@ -285,14 +207,7 @@ class BatteryAcousticApp : public cSimpleModule {
         ++generated;
     }
 
-    /**
-     * Transmits at most one queued report during this node's TDMA slot.
-     *
-     * INET broadcasts the frame to every radio in range. Each receiver applies
-     * the shared underwater PER independently to its received copy.
-     * Removes one queue item, sends it, and emits the transmission signal.
-     * @throws cRuntimeError if the frame airtime exceeds the configured slot duration.
-     */
+    /** Transmits at most one queued report during this node's TDMA slot. */
     void transmitSlot() {
         if (transmitQueue.empty())
             return;
@@ -313,12 +228,7 @@ class BatteryAcousticApp : public cSimpleModule {
         emit(transmittedSignal, 1L);
     }
 
-    /**
-     * Processes one broadcast copy received from INET's radio medium.
-     *
-     * @param frame Received copy; ownership transfers from the radio to this method.
-     * Records quality and may drop, delete, ignore, or queue the copy.
-     */
+    /** Processes one broadcast copy received from INET's radio medium. */
     void receiveBroadcast(AcousticFrame *frame) {
         recordReceptionQuality(this, frame, receivedPowerSignal, minimumSnirSignal);
         if (frame->hasBitError()) {
@@ -327,7 +237,7 @@ class BatteryAcousticApp : public cSimpleModule {
             delete frame;
             return;
         }
-        const double currentPacketErrorRate = getCurrentPacketErrorRate();
+        const double currentPacketErrorRate = receiverPerRamp.at(simTime());
         if (currentPacketErrorRate >= 1 || (currentPacketErrorRate > 0 && uniform(0, 1) < currentPacketErrorRate)) {
             emit(receiverPerDroppedSignal, 1L);
             delete frame;
@@ -348,12 +258,7 @@ class BatteryAcousticApp : public cSimpleModule {
     }
 
   protected:
-    /**
-     * Initializes local TDMA state, static routing, signals, and owned timers.
-     *
-     * Schedules generation, TDMA, and expiry events; also positions
-     *     the compound battery from its physical x/y parameters for Qtenv.
-     */
+    /** Initializes local TDMA state, static routing, signals, and owned timers. */
     void initialize() override {
         if (getParentModule()->getIndex() < 0 || getParentModule()->getIndex() >= 26)
             throw cRuntimeError("unsupported battery index: %d", getParentModule()->getIndex());
@@ -365,17 +270,8 @@ class BatteryAcousticApp : public cSimpleModule {
             throw cRuntimeError("routeMap is missing battery %s", id.c_str());
         nextHop = route->second;
         packetErrorRate = getUnderwaterPacketErrorRate(this);
-        receiverPerStart = par("receiverPerStart").doubleValue();
-        receiverPerEnd = par("receiverPerEnd").doubleValue();
-        receiverPerStartTime = par("receiverPerStartTime");
-        receiverPerEndTime = par("receiverPerEndTime");
-        const bool rampDisabled = receiverPerStart == -1 && receiverPerEnd == -1 &&
-                receiverPerStartTime == -1 && receiverPerEndTime == -1;
-        if (!rampDisabled && (receiverPerStart < 0 || receiverPerStart > 1 || receiverPerEnd < 0 || receiverPerEnd > 1 ||
-                receiverPerStartTime < SIMTIME_ZERO || receiverPerEndTime <= receiverPerStartTime))
-            throw cRuntimeError("battery receiver PER ramp for %s requires rates in [0,1] and 0s <= start time < end time", id.c_str());
-        if (rampDisabled)
-            receiverPerStart = -1;
+        receiverPerRamp.configure(this, packetErrorRate);
+        if (receiverPerRamp.isEnabled()) EV_INFO << receiverPerRamp.sampleSummary(this) << '\n';
         const bool bitrateIsInvalid = par("bitrate").doubleValue() <= 0;
         const bool slotDurationIsInvalid = par("slotDuration").doubleValue() <= 0;
         const bool slotCountIsTooSmall = par("tdmaSlotCount").intValue() <= getParentModule()->getIndex();
@@ -400,13 +296,7 @@ class BatteryAcousticApp : public cSimpleModule {
         scheduleAt(par("batteryLifetime"), expiryTimer);
     }
 
-    /**
-     * Dispatches owned timers and INET radio-medium delivery copies.
-     *
-     * @param message A self-message owned by this app or an AcousticFrame owned
-     *     by the receiving radio path.
-     * May schedule a future timer, transmit a frame, or delete/queue a copy.
-     */
+    /** Dispatches owned timers and INET radio-medium delivery copies. */
     void handleMessage(cMessage *message) override {
         if (message == expiryTimer) {
             alive = false;
@@ -434,11 +324,7 @@ class BatteryAcousticApp : public cSimpleModule {
         }
     }
 
-    /**
-     * Releases all timers and frames still owned by this application.
-     *
-     * Cancels timers and deletes queued reports; no messages are sent.
-     */
+    /** Releases all timers and frames still owned by this application. */
     void finish() override {
         cancelAndDelete(statusTimer);
         cancelAndDelete(slotTimer);
@@ -449,13 +335,7 @@ class BatteryAcousticApp : public cSimpleModule {
         }
     }
 
-    /**
-     * Refreshes the battery's Qtenv label.
-     *
-     * The label shows the battery ID, active/expired state, next hop, queued
-     * and transmitted frame counts, generated and forwarded counts, and depth.
-     * Updates presentation text only; simulation state is unchanged.
-     */
+    /** Refreshes the battery's Qtenv label. */
     void refreshDisplay() const override {
         // Build the label in display order so each value's purpose is visible.
         std::string displayText = "Battery ";
@@ -486,10 +366,12 @@ class BatteryAcousticApp : public cSimpleModule {
 };
 Define_Module(BatteryAcousticApp);
 
-class AcousticGatewayApp : public cSimpleModule {
+class AcousticGatewayApp : public cSimpleModule
+{
   private:
     inet::UdpSocket socket;
     double packetErrorRate = 0;
+    acousticcommon::acoustic::ReceiverPerRamp receiverPerRamp;
     long received = 0, forwarded = 0;
     simsignal_t receiverPerDroppedSignal, phyErrorDroppedSignal, interferenceDetectedSignal;
     simsignal_t statusReceivedSignal, alertReceivedSignal, statusForwardedSignal, alertForwardedSignal;
@@ -499,17 +381,13 @@ class AcousticGatewayApp : public cSimpleModule {
     /** Returns INET's staged-initialization count required by the UDP socket. */
     int numInitStages() const override { return inet::NUM_INIT_STAGES; }
 
-    /**
-     * Configures the UDP socket at INET's application initialization stage.
-     *
-     * @param stage The current INET initialization stage.
-     * Positions the parent router during local initialization, then
-     *     binds the socket and registers counters at the application stage.
-     */
+    /** Configures the UDP socket at INET's application initialization stage. */
     void initialize(int stage) override {
         if (stage == inet::INITSTAGE_LOCAL) {
             updateQtenvPosition(getParentModule(), getParentModule()->par("acousticX").doubleValue(), getParentModule()->par("acousticY").doubleValue());
             packetErrorRate = getUnderwaterPacketErrorRate(this);
+            receiverPerRamp.configure(this, packetErrorRate);
+            if (receiverPerRamp.isEnabled()) EV_INFO << receiverPerRamp.sampleSummary(this) << '\n';
         }
         if (stage != inet::INITSTAGE_APPLICATION_LAYER)
             return;
@@ -526,13 +404,7 @@ class AcousticGatewayApp : public cSimpleModule {
         alertForwardedSignal = registerSignal("alertPacketsForwarded");
     }
 
-    /**
-     * Converts an addressed acoustic report into an INET UDP report.
-     *
-     * @param message An AcousticFrame from the local radio or a UDP socket message.
-     * The gateway consumes incoming frames, may send one UDP packet,
-     *     and records received, forwarded, or ignored counts.
-     */
+    /** Converts an addressed acoustic report into an INET UDP report. */
     void handleMessage(cMessage *message) override {
         if (!message->arrivedOn("acousticIn")) {
             socket.processMessage(message);
@@ -546,7 +418,8 @@ class AcousticGatewayApp : public cSimpleModule {
             delete frame;
             return;
         }
-        if (packetErrorRate >= 1 || (packetErrorRate > 0 && uniform(0, 1) < packetErrorRate)) {
+        const double currentPacketErrorRate = receiverPerRamp.at(simTime());
+        if (currentPacketErrorRate >= 1 || (currentPacketErrorRate > 0 && uniform(0, 1) < currentPacketErrorRate)) {
             emit(receiverPerDroppedSignal, 1L);
             delete frame;
             return;
@@ -585,13 +458,7 @@ class AcousticGatewayApp : public cSimpleModule {
         delete frame;
     }
 
-    /**
-     * Refreshes the gateway's Qtenv label.
-     *
-     * The label shows how many acoustic frames were accepted, how many UDP
-     * packets were forwarded, and the gateway's physical depth in metres.
-     * Updates presentation text only; simulation state is unchanged.
-     */
+    /** Refreshes the gateway's Qtenv label. */
     void refreshDisplay() const override {
         // These values describe gateway activity; they do not affect packet handling.
         std::string displayText = "Acoustic gateway\nrx=";

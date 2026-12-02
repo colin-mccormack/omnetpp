@@ -17,6 +17,10 @@ module AcousticReadyRouter extends Router
         double acousticZ @unit(m) = default(0m);
         string gatewayDestination = default("");
         int gatewayDestPort = default(-1);
+        double receiverPerStart = default(-1);
+        double receiverPerEnd = default(-1);
+        double receiverPerStartTime @unit(s) = default(-1s);
+        double receiverPerEndTime @unit(s) = default(-1s);
         // Router inherits mobility from INET NodeBase; configure that instance.
         mobility.typename = "StationaryMobility";
         mobility.initFromDisplayString = false;
@@ -39,6 +43,10 @@ module AcousticReadyRouter extends Router
             parameters:
                 destination = parent.gatewayDestination;
                 destPort = parent.gatewayDestPort;
+                receiverPerStart = parent.receiverPerStart;
+                receiverPerEnd = parent.receiverPerEnd;
+                receiverPerStartTime = parent.receiverPerStartTime;
+                receiverPerEndTime = parent.receiverPerEndTime;
                 @display("p=100,100;i=block/app");
         }
         hopHistory: PacketHopHistoryHook {

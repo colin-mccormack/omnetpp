@@ -2,6 +2,7 @@
 
 namespace acousticcommon::format {
 
+/** Maps numeric mobile node identifiers to their display letters. */
 std::string displayNodeLabel(const std::string& nodeId)
 {
     if (nodeId.size() == 2 && nodeId[0] == 'n' && nodeId[1] >= '0' && nodeId[1] <= '6')
@@ -9,6 +10,7 @@ std::string displayNodeLabel(const std::string& nodeId)
     return nodeId;
 }
 
+/** Rewrites mobile and battery module paths to their display labels. */
 std::string displayNodePath(const std::string& path)
 {
     const char *prefixes[] = {"mobile[", "battery["};

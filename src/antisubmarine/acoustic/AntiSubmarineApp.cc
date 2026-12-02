@@ -4,7 +4,6 @@
 #include <deque>
 #include <fstream>
 #include <iomanip>
-#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -23,7 +22,11 @@
 #include "../../common/format/NodeLabels.h"
 #include "../../common/format/TextEncoding.h"
 #include "../../common/packets/AcousticHopHistory.h"
-#include "../../common/packets/AcousticNodeStatus_m.h"
+#include "../../common/packets/AcousticNodeStatusDetection_m.h"
+#include "../../common/acoustic/AcousticDetection.h"
+#include "../../common/acoustic/ReceiverPerRamp.h"
+#include "../../common/packets/ReportIdentity.h"
+#include "../packets/StatusPayloadEncoding.h"
 
 using namespace omnetpp;
 
@@ -33,85 +36,14 @@ using acousticcommon::format::bytesToHex;
 using acousticcommon::format::csvEscape;
 using acousticcommon::format::displayNodeLabel;
 using acousticcommon::format::displayNodePath;
+using antisubmarine::acoustic::payload::decodeSentAtNanoseconds;
+using antisubmarine::acoustic::payload::encodeStatusPayload;
+using antisubmarine::acoustic::payload::toSentAtNanoseconds;
+using antisubmarine::acoustic::payload::validateStatusPayload;
 
 namespace {
 
 std::map<std::string, bool> initializedPacketLogFiles;
-
-/** Returns the per-run identity shared by all copies of one report. */
-std::string reportKey(const std::string& sourceId, int sequence)
-{
-    return sourceId + "#" + std::to_string(sequence);
-}
-
-/**
- * Decodes the nanosecond timestamp in a status payload.
- * @param bytes Payload containing the two-byte ID and eight-byte timestamp.
- * @return Decoded timestamp in nanoseconds.
- * @throws cRuntimeError if the payload is shorter than its header.
- */
-int64_t decodeSentAtNanoseconds(const std::vector<uint8_t>& bytes)
-{
-    if (bytes.size() < 10)
-        throw cRuntimeError("AntiSubmarine status payload is shorter than its 10-byte header");
-
-    uint64_t value = 0;
-    for (size_t i = 2; i < 10; ++i)
-        value = (value << 8) | bytes[i];
-    return static_cast<int64_t>(value);
-}
-
-/** Validates the node ID and modeled payload length used by status reports. */
-void validateStatusPayload(const std::string& nodeId, int payloadBytes)
-{
-    if (nodeId.size() != 2 || static_cast<unsigned char>(nodeId[0]) > 0x7f ||
-            static_cast<unsigned char>(nodeId[1]) > 0x7f)
-        throw cRuntimeError("AntiSubmarine status requires a two-byte ASCII nodeId");
-    if (payloadBytes < 10)
-        throw cRuntimeError("AntiSubmarine status payload must be at least 10 bytes");
-}
-
-/**
- * Converts a simulation timestamp to the existing CSV nanosecond encoding.
- * @param time Simulation timestamp stored in the typed status chunk.
- * @return Rounded timestamp in nanoseconds.
- * @throws cRuntimeError if the timestamp cannot fit in a signed 64-bit value.
- */
-int64_t toSentAtNanoseconds(simtime_t time)
-{
-    const double value = time.dbl() * 1e9;
-    if (!std::isfinite(value) || value < 0 ||
-            value > static_cast<double>(std::numeric_limits<int64_t>::max()))
-        throw cRuntimeError("status generation time cannot be represented as signed nanoseconds");
-    return static_cast<int64_t>(std::llround(value));
-}
-
-/**
- * Encodes the node ID and timestamp into a fixed-length status payload.
- * @param nodeId Two-byte ASCII node identifier.
- * @param sentAtNanoseconds Report creation time in nanoseconds.
- * @param payloadBytes Required payload length in bytes.
- * @return Zero-padded wire payload.
- * @throws cRuntimeError if the identifier or payload length is invalid.
- */
-std::vector<uint8_t> encodeStatusPayload(const std::string& nodeId, int64_t sentAtNanoseconds, int payloadBytes)
-{
-    validateStatusPayload(nodeId, payloadBytes);
-
-    std::vector<uint8_t> bytes(payloadBytes, 0);
-    bytes[0] = static_cast<uint8_t>(nodeId[0]);
-    bytes[1] = static_cast<uint8_t>(nodeId[1]);
-    const uint64_t encodedTime = static_cast<uint64_t>(sentAtNanoseconds);
-    for (int i = 0; i < 8; ++i)
-        bytes[2 + i] = static_cast<uint8_t>(encodedTime >> (56 - 8 * i));
-    return bytes;
-}
-
-/** Recreates the established CSV payload representation from a typed status. */
-std::vector<uint8_t> encodeStatusPayload(const AcousticNodeStatus& status, int payloadBytes)
-{
-    return encodeStatusPayload(status.getNodeId(), toSentAtNanoseconds(status.getSentAt()), payloadBytes);
-}
 
 } // namespace
 
@@ -131,26 +63,17 @@ class AntiSubmarineFrame : public inet::Packet
     bool pendingForward = false;
     bool originatedHere = false;
 
-    /**
-     * Creates an empty report packet.
-     * @param name Optional packet name; nullptr uses the INET default.
-     */
+    /** Creates an empty report packet. */
     explicit AntiSubmarineFrame(const char *name = nullptr) : inet::Packet(name) {}
 
-    /**
-     * Copies packet contents and AntiSubmarine routing metadata.
-     * @param other Frame to copy.
-     */
+    /** Copies packet contents and AntiSubmarine routing metadata. */
     AntiSubmarineFrame(const AntiSubmarineFrame& other) : inet::Packet(other),
         sourceId(other.sourceId), senderPath(other.senderPath), nextHopPath(other.nextHopPath),
         senderPosition(other.senderPosition), sequence(other.sequence), payloadBytes(other.payloadBytes),
         hopCount(other.hopCount), createdAt(other.createdAt), hopHistory(other.hopHistory), pendingForward(other.pendingForward),
         originatedHere(other.originatedHere) {}
 
-    /**
-     * Creates an independent frame duplicate.
-     * @return Heap-allocated copy for OMNeT++ message duplication.
-     */
+    /** Creates an independent frame duplicate. */
     AntiSubmarineFrame *dup() const override { return new AntiSubmarineFrame(*this); }
 };
 
@@ -161,45 +84,41 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     std::string role;
     std::string nodeId;
     double packetErrorRate = 0;
+    acousticcommon::acoustic::ReceiverPerRamp receiverPerRamp;
     int nextSequence = 0;
     bool transmitterBusy = false;
     std::deque<AntiSubmarineFrame *> pendingReports;
     std::map<std::string, AntiSubmarineFrame *> pendingOriginReports;
     std::map<std::string, AntiSubmarineFrame *> pendingForwardReports;
     std::set<std::string> completedReports;
-    std::set<std::string> relayReceivedReports;
+    std::set<std::string> receiverReceivedReports;
     inet::UdpSocket socket;
     std::string terminalDestination;
     int terminalPort = -1;
     double alohaMaxBackoff = 5;
+    int latestMeanDisturbancePowerDeciDbm = 0;
+    int latestSignalPresentMilliseconds = 0;
+    bool detectorSampleAvailable = false;
     cMessage *statusTimer = nullptr;
     cMessage *fastTimer = nullptr;
     cMessage *transmitTimer = nullptr;
     simsignal_t status60GeneratedSignal;
     simsignal_t status180GeneratedSignal;
-    simsignal_t relayReceivedSignal;
-    simsignal_t relayForwardedSignal;
+    simsignal_t receiverReceivedSignal;
+    simsignal_t receiverForwardedSignal;
     simsignal_t receiverPerDropSignal;
     simsignal_t phyErrorDropSignal;
     std::string packetLogFile;
-    long relayReceived = 0;
-    long relayForwarded = 0;
+    long receiverReceived = 0;
+    long receiverForwarded = 0;
 
-    /**
-     * Returns the top-level AntiSubmarine network module.
-     * @return Network containing this node, the relay, and terminal host.
-     */
+    /** Returns the top-level AntiSubmarine network module. */
     cModule *getNetwork() const
     {
         return getParentModule()->getParentModule();
     }
 
-    /**
-     * Reads a node's current three-dimensional position.
-     * @param node Node whose mobility submodule is queried.
-     * @return Current position in metres.
-     * @throws cRuntimeError if the node has no mobility submodule.
-     */
+    /** Reads a node's current three-dimensional position. */
     inet::Coord positionOf(cModule *node) const
     {
         cModule *mobility = node == nullptr ? nullptr : node->getSubmodule("mobility");
@@ -208,22 +127,13 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         return check_and_cast<inet::IMobility *>(mobility)->getCurrentPosition();
     }
 
-    /**
-     * Computes the three-dimensional distance between two nodes.
-     * @param first First node.
-     * @param second Second node.
-     * @return Euclidean distance in metres.
-     */
+    /** Computes the three-dimensional distance between two nodes. */
     double distanceBetween(cModule *first, cModule *second) const
     {
         return positionOf(first).distance(positionOf(second));
     }
 
-    /**
-     * Reads and validates the packet-error probability configured on the medium.
-     * @return Packet-error probability in [0, 1].
-     * @throws cRuntimeError if the medium or parameter is missing or invalid.
-     */
+    /** Reads and validates the packet-error probability configured on the medium. */
     double readPacketErrorRate() const
     {
         cModule *medium = getNetwork()->getSubmodule("radioMedium");
@@ -236,36 +146,24 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         return errorRate;
     }
 
-    /**
-     * Builds the existing CSV byte representation from the typed packet payload.
-     * @param frame Report containing one AcousticNodeStatus chunk.
-     * @return Fixed-length payload bytes used by the existing CSV columns.
-     * @throws cRuntimeError if the frame payload has another type.
-     */
+    /** Builds the existing CSV byte representation from the typed packet payload. */
     std::vector<uint8_t> getPayloadBytesForLog(const AntiSubmarineFrame *frame) const
     {
-        const auto status = inet::dynamicPtrCast<const AcousticNodeStatus>(
+        const auto status = inet::dynamicPtrCast<const AcousticNodeStatusDetection>(
                 frame->peekData(inet::Chunk::PF_ALLOW_INCORRECT));
-        if (status == nullptr)
-            throw cRuntimeError("AntiSubmarine frame does not contain an AcousticNodeStatus payload");
-        return encodeStatusPayload(*status, frame->payloadBytes);
+        if (status != nullptr)
+            return encodeStatusPayload(*status, frame->payloadBytes);
+        throw cRuntimeError("AntiSubmarine frame has an unsupported payload");
     }
 
-    /**
-     * Adds a report to the FIFO and attempts transmission.
-     * @param frame Frame transferred to the pending-report queue.
-     * May start transmission when the radio is available.
-     */
+    /** Adds a report to the FIFO and attempts transmission. */
     void queueReport(AntiSubmarineFrame *frame)
     {
         pendingReports.push_back(frame);
         tryTransmit();
     }
 
-    /**
-     * Sends the queue head when the radio is available.
-     * Mobile reports are broadcast to every acoustic receiver in range.
-     */
+    /** Sends the queue head when the radio is available. */
     void tryTransmit()
     {
         if (transmitterBusy || pendingReports.empty() || role != "mobile")
@@ -276,18 +174,13 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         sendFrame(frame);
     }
 
-    /**
-     * Names and sends a frame, then holds the local radio for its airtime.
-     * @param frame Frame whose ownership transfers to the output gate.
-     * Logs the hop, sends the frame, and schedules radio completion.
-     * @throws cRuntimeError if computed transmission duration is invalid.
-     */
+    /** Names and sends a frame, then holds the local radio for its airtime. */
     void sendFrame(AntiSubmarineFrame *frame)
     {
-        const std::string key = reportKey(frame->sourceId, frame->sequence);
+        const std::string key = acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence);
         if (!frame->originatedHere &&
-                positionOf(getParentModule()).distance(positionOf(getNetwork()->getSubmodule("relay"))) >=
-                frame->senderPosition.distance(positionOf(getNetwork()->getSubmodule("relay")))) {
+                positionOf(getParentModule()).distance(positionOf(getNetwork()->getSubmodule("receiver"))) >=
+                frame->senderPosition.distance(positionOf(getNetwork()->getSubmodule("receiver")))) {
             pendingForwardReports.erase(key);
             completedReports.insert(key);
             delete frame;
@@ -326,11 +219,11 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         scheduleAt(simTime() + transmitSeconds, transmitTimer);
     }
 
-    /** Returns this mobile's current distance to the fixed relay. */
-    double distanceToRelay() const
+    /** Returns this mobile's current distance to the fixed receiver. */
+    double distanceToReceiver() const
     {
-        const inet::Coord relayPosition = positionOf(getNetwork()->getSubmodule("relay"));
-        return positionOf(getParentModule()).distance(relayPosition);
+        const inet::Coord receiverPosition = positionOf(getNetwork()->getSubmodule("receiver"));
+        return positionOf(getParentModule()).distance(receiverPosition);
     }
 
     /** Cancels a queued or scheduled copy after a useful duplicate is overheard. */
@@ -351,7 +244,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     /** Schedules an eligible forwarding copy after an unslotted ALOHA backoff. */
     void scheduleForward(AntiSubmarineFrame *frame)
     {
-        const std::string key = reportKey(frame->sourceId, frame->sequence);
+        const std::string key = acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence);
         frame->pendingForward = true;
         pendingForwardReports[key] = frame;
         // Randomized delay reduces repeated local broadcasts without carrier sensing.
@@ -362,19 +255,21 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     void forwardToTerminal(AntiSubmarineFrame *frame)
     {
         inet::Packet *packet = new inet::Packet(frame->getName());
-        const auto status = inet::dynamicPtrCast<const AcousticNodeStatus>(frame->peekData());
-        if (status == nullptr)
-            throw cRuntimeError("AntiSubmarine relay cannot forward a non-status payload");
-        auto payload = inet::makeShared<AcousticNodeStatus>(*status);
-        payload->setHopHistory(frame->hopHistory.c_str());
-        packet->insertAtBack(payload);
+        const auto status = inet::dynamicPtrCast<const AcousticNodeStatusDetection>(frame->peekData());
+        if (status != nullptr) {
+            auto payload = inet::makeShared<AcousticNodeStatusDetection>(*status);
+            payload->setHopHistory(frame->hopHistory.c_str());
+            packet->insertAtBack(payload);
+        }
+        else
+            throw cRuntimeError("AntiSubmarine receiver cannot forward an unsupported payload");
         packet->addTagIfAbsent<inet::CreationTimeTag>()->setCreationTime(frame->createdAt);
         socket.sendTo(packet, inet::L3AddressResolver().resolve(terminalDestination.c_str()), terminalPort);
-        ++relayForwarded;
-        emit(relayForwardedSignal, 1L);
+        ++receiverForwarded;
+        emit(receiverForwardedSignal, 1L);
     }
 
-    /** Discards unused UDP responses and errors from the relay's send-only socket. */
+    /** Discards unused UDP responses and errors from the receiver's send-only socket. */
     void socketDataArrived(inet::UdpSocket *, inet::Packet *packet) override
     {
         delete packet;
@@ -383,20 +278,14 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     /** Discards UDP error indications after reporting them in the simulation log. */
     void socketErrorArrived(inet::UdpSocket *, inet::Indication *indication) override
     {
-        EV_WARN << "AntiSubmarine relay UDP error: " << indication->getName() << '\n';
+        EV_WARN << "AntiSubmarine receiver UDP error: " << indication->getName() << '\n';
         delete indication;
     }
 
-    /** Handles closure of the relay's UDP socket. */
+    /** Handles closure of the receiver's UDP socket. */
     void socketClosed(inet::UdpSocket *) override {}
 
-    /**
-     * Creates one status report and places it in the transmit queue.
-     * @param payloadBytes Encoded payload size in bytes.
-     * @param generatedSignal Signal emitted for this report type.
-     * Increments sequence state, emits the signal, and may transmit.
-     * @throws cRuntimeError if simulation time cannot be encoded as nanoseconds.
-     */
+    /** Creates one status report and places it in the transmit queue. */
     void generateReport(int payloadBytes, simsignal_t generatedSignal)
     {
         auto *frame = new AntiSubmarineFrame;
@@ -408,26 +297,26 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
 
         validateStatusPayload(nodeId, payloadBytes);
         toSentAtNanoseconds(simTime());
-        auto payload = inet::makeShared<AcousticNodeStatus>();
+        auto payload = inet::makeShared<AcousticNodeStatusDetection>();
         payload->setNodeId(nodeId.c_str());
         payload->setSentAt(simTime());
+        payload->setMeanDisturbancePowerDeciDbm(latestMeanDisturbancePowerDeciDbm);
+        payload->setSignalPresentMilliseconds(latestSignalPresentMilliseconds);
+        payload->setDetectorSampleAvailable(detectorSampleAvailable);
         acoustichops::appendOpenHop(frame->hopHistory, displayNodeLabel(nodeId), simTime());
         payload->setChunkLength(inet::b(payloadBytes * 8));
         frame->insertAtBack(payload);
         frame->addTagIfAbsent<inet::CreationTimeTag>()->setCreationTime(simTime());
 
-        completedReports.insert(reportKey(frame->sourceId, frame->sequence));
-        pendingOriginReports[reportKey(frame->sourceId, frame->sequence)] = frame;
+        const std::string key = acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence);
+        completedReports.insert(key);
+        pendingOriginReports[key] = frame;
         emit(generatedSignal, 1L);
         // Periodic origins also contend without carrier sensing, as in unslotted ALOHA.
         scheduleAt(simTime() + uniform(0, alohaMaxBackoff), frame);
     }
 
-    /**
-     * Applies physical and receiver packet-error checks to a frame.
-     * @param frame Received frame; deleted when an error is detected.
-     * @return True when the frame passes both error checks.
-     */
+    /** Applies physical and receiver packet-error checks to a frame. */
     bool frameHasNoErrors(AntiSubmarineFrame *frame)
     {
         if (frame->hasBitError()) {
@@ -436,7 +325,8 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             return false;
         }
 
-        if (packetErrorRate >= 1 || (packetErrorRate > 0 && uniform(0, 1) < packetErrorRate)) {
+        const double receiverPer = receiverPerRamp.at(simTime());
+        if (receiverPer >= 1 || (receiverPer > 0 && uniform(0, 1) < receiverPer)) {
             emit(receiverPerDropSignal, 1L);
             delete frame;
             return false;
@@ -444,12 +334,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         return true;
     }
 
-    /**
-     * Accepts decoded unique reports and schedules only relay-progressing copies.
-     * Each report carries its sender position; nodes compare it only with their
-     * own and the relay's positions. A closer overheard copy cancels a pending
-     * forward, and per-node report history prevents repeat forwarding.
-     */
+    /** Accepts decoded unique reports and schedules only receiver-progressing copies. */
     void handleReceivedFrame(AntiSubmarineFrame *frame)
     {
         recordPacketHop("RECEIVE", frame, frame->senderPath,
@@ -458,15 +343,15 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         if (!frameHasNoErrors(frame))
             return;
 
-        const std::string key = reportKey(frame->sourceId, frame->sequence);
-        if (role == "relay") {
-            if (!relayReceivedReports.insert(key).second) {
+        const std::string key = acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence);
+        if (role == "receiver") {
+            if (!receiverReceivedReports.insert(key).second) {
                 delete frame;
                 return;
             }
 
-            ++relayReceived;
-            emit(relayReceivedSignal, 1L);
+            ++receiverReceived;
+            emit(receiverReceivedSignal, 1L);
             acoustichops::appendOpenHop(frame->hopHistory, getParentModule()->getName(), simTime());
             forwardToTerminal(frame);
             delete frame;
@@ -479,8 +364,8 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         }
 
         const double senderDistance = frame->senderPosition.distance(
-                positionOf(getNetwork()->getSubmodule("relay")));
-        const double selfDistance = distanceToRelay();
+                positionOf(getNetwork()->getSubmodule("receiver")));
+        const double selfDistance = distanceToReceiver();
         const auto pending = pendingForwardReports.find(key);
         if (pending != pendingForwardReports.end()) {
             // Suppress only after hearing this report from an equally or more advanced forwarder.
@@ -490,26 +375,26 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             return;
         }
 
-        // Each node uses only its own and the relay's position plus the sender position carried in the packet.
+        // Each node uses only its own and the receiver's position plus the sender position carried in the packet.
         if (selfDistance < senderDistance) {
             acoustichops::appendOpenHop(frame->hopHistory, displayNodeLabel(nodeId), simTime());
             scheduleForward(frame);
-        }
-        else
+        } else {
             delete frame;
+        }
     }
 
-    /** Returns the staged initialization count used by the relay's UDP socket. */
+    /** Returns the staged initialization count used by the receiver's UDP socket. */
     int numInitStages() const override { return inet::NUM_INIT_STAGES; }
 
     /** Reads node configuration and initializes the acoustic or Ethernet role. */
     void initialize(int stage) override
     {
-        if (stage == inet::INITSTAGE_APPLICATION_LAYER && role == "relay") {
+        if (stage == inet::INITSTAGE_APPLICATION_LAYER && role == "receiver") {
             terminalDestination = par("terminalDestination").stdstringValue();
             terminalPort = par("terminalPort").intValue();
             if (terminalDestination.empty() || terminalPort <= 0)
-                throw cRuntimeError("relay requires terminalDestination and a positive terminalPort");
+                throw cRuntimeError("receiver requires terminalDestination and a positive terminalPort");
             socket.setOutputGate(gate("socketOut"));
             socket.setCallback(this);
             socket.bind(-1);
@@ -520,12 +405,14 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
 
         role = par("role").stdstringValue();
         nodeId = par("nodeId").stdstringValue();
-        if (role != "mobile" && role != "relay")
-            throw cRuntimeError("role must be mobile or relay");
+        if (role != "mobile" && role != "receiver")
+            throw cRuntimeError("role must be mobile or receiver");
         if (role == "mobile" && nodeId.empty())
             throw cRuntimeError("mobile nodes require a nodeId");
 
         packetErrorRate = readPacketErrorRate();
+        receiverPerRamp.configure(this, packetErrorRate);
+        if (receiverPerRamp.isEnabled()) EV_INFO << receiverPerRamp.sampleSummary(this) << '\n';
         const std::string configuredPacketLogFile = par("packetLogFile").stdstringValue();
         packetLogFile = getEnvir()->getConfig()->substituteVariables(configuredPacketLogFile.c_str());
         if (packetLogFile.empty())
@@ -537,8 +424,8 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
 
         status60GeneratedSignal = registerSignal("status60PacketsGenerated");
         status180GeneratedSignal = registerSignal("status180PacketsGenerated");
-        relayReceivedSignal = registerSignal("reportsReceivedAtRelay");
-        relayForwardedSignal = registerSignal("reportsForwardedByRelay");
+        receiverReceivedSignal = registerSignal("reportsReceivedAtReceiver");
+        receiverForwardedSignal = registerSignal("reportsForwardedByReceiver");
         receiverPerDropSignal = registerSignal("receiverPerDrops");
         phyErrorDropSignal = registerSignal("phyErrorDrops");
 
@@ -557,11 +444,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             scheduleAt(simTime(), fastTimer);
     }
 
-    /**
-     * Initializes the per-run packet-hop CSV once per configured path.
-     * Truncates the file, writes its header, and records initialization.
-     * @throws cRuntimeError if the file cannot be created.
-     */
+    /** Initializes the per-run packet-hop CSV once per configured path. */
     void initializePacketLogFile()
     {
         if (initializedPacketLogFiles.count(packetLogFile))
@@ -627,10 +510,19 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             transmitterBusy = false;
             tryTransmit();
         }
+        else if (message->arrivedOn("detectionIn")) {
+            auto *detection = check_and_cast<acousticcommon::acoustic::AcousticDetection *>(message);
+            if (role == "mobile") {
+                latestMeanDisturbancePowerDeciDbm = static_cast<int>(std::lround(detection->receivedPowerDbm * 10));
+                latestSignalPresentMilliseconds = static_cast<int>(std::lround(detection->signalPresentSeconds * 1000));
+                detectorSampleAvailable = true;
+            }
+            delete detection;
+        }
         else if (message->isSelfMessage()) {
             AntiSubmarineFrame *frame = check_and_cast<AntiSubmarineFrame *>(message);
             if (frame->originatedHere)
-                pendingOriginReports.erase(reportKey(frame->sourceId, frame->sequence));
+                pendingOriginReports.erase(acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence));
             frame->pendingForward = false;
             queueReport(frame);
         }
@@ -664,124 +556,23 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             delete pending.second;
         }
         pendingForwardReports.clear();
-        if (role == "mobile" || role == "relay")
+        if (role == "mobile" || role == "receiver")
             recordScalar("reportsStillQueuedAtStop", pendingCount);
 
         for (AntiSubmarineFrame *frame : pendingReports)
             delete frame;
         pendingReports.clear();
 
-        if (role == "relay") {
-            recordScalar("relayReportsReceived", relayReceived);
-            recordScalar("relayReportsForwarded", relayForwarded);
+        if (role == "receiver") {
+            recordScalar("receiverReportsReceived", receiverReceived);
+            recordScalar("receiverReportsForwarded", receiverForwarded);
             if (socket.getState() != inet::UdpSocket::CLOSED)
                 socket.close();
         }
     }
 };
 
-/** Receives relay handoffs over UDP and writes the existing AntiSubmarine CSV. */
-class AntiSubmarineTerminalSink : public inet::UdpSink
-{
-  private:
-    std::string terminalLogFile;
-    std::set<std::string> receivedReports;
-    long collectorReceived = 0;
-    simsignal_t collectorReceivedSignal;
-    simsignal_t endToEndDelaySignal;
-
-    /** Initializes terminal metrics and the per-run accepted-report CSV. */
-    void initialize(int stage) override
-    {
-        inet::UdpSink::initialize(stage);
-        if (stage != inet::INITSTAGE_LOCAL)
-            return;
-
-        collectorReceivedSignal = registerSignal("reportsReceivedAtCollector");
-        endToEndDelaySignal = registerSignal("endToEndDelay");
-        const std::string configuredPath = par("packetLogFile").stdstringValue();
-        terminalLogFile = getEnvir()->getConfig()->substituteVariables(configuredPath.c_str());
-        if (terminalLogFile.empty())
-            throw cRuntimeError("packetLogFile must be configured for AntiSubmarine terminal logging");
-
-        std::ofstream output(terminalLogFile, std::ios::out | std::ios::trunc);
-        if (!output)
-            throw cRuntimeError("cannot create terminal message CSV '%s'", terminalLogFile.c_str());
-        output << "sim_time_s,terminal,message_type,packet_name,sender,source_node_id,sequence,payload_bytes,"
-                  "payload_node_id,sent_at_ns,sent_at_s,sent_at_ms,x_m,y_m,battery_ttl_s,detection_count,"
-                  "mean_detection_time_ms,received_level_db,payload_hex,hop_history\n";
-    }
-
-    /** Logs one valid relay handoff and records its collection delay. */
-    void processPacket(inet::Packet *packet) override
-    {
-        if (packet->hasBitError()) {
-            delete packet;
-            return;
-        }
-
-        const auto status = inet::dynamicPtrCast<const AcousticNodeStatus>(
-                packet->peekData(inet::Chunk::PF_ALLOW_INCORRECT));
-        if (status == nullptr)
-            throw cRuntimeError("AntiSubmarine terminal received a non-status UDP payload");
-
-        const std::string packetName = packet->getName();
-        const size_t hash = packetName.find('#');
-        const size_t separator = packetName.find(": ", hash);
-        const size_t arrow = packetName.find("->", separator);
-        if (hash == std::string::npos || separator == std::string::npos || arrow == std::string::npos)
-            throw cRuntimeError("malformed AntiSubmarine report name at terminal: %s", packetName.c_str());
-
-        const std::string sourceId = status->getNodeId();
-        const int sequence = std::stoi(packetName.substr(hash + 1, separator - hash - 1));
-        const std::string senderPath = packetName.substr(separator + 2, arrow - separator - 2);
-        const std::string displaySender = displayNodePath(senderPath);
-        const std::string displaySourceId = displayNodeLabel(sourceId);
-        if (!receivedReports.insert(reportKey(sourceId, sequence)).second) {
-            delete packet;
-            return;
-        }
-
-        const int payloadBytes = static_cast<int>(inet::B(status->getChunkLength()).get());
-        if (payloadBytes != 60 && payloadBytes != 180)
-            throw cRuntimeError("AntiSubmarine terminal received unexpected payload length %d B", payloadBytes);
-        const std::vector<uint8_t> bytes = encodeStatusPayload(*status, payloadBytes);
-        const int64_t sentAtNanoseconds = toSentAtNanoseconds(status->getSentAt());
-        const double sentAtSeconds = static_cast<double>(sentAtNanoseconds) / 1e9;
-        const double receiveTime = simTime().dbl();
-        const std::string messageType = payloadBytes == 60 ? "Status60" : "Status180";
-
-        std::ofstream output(terminalLogFile, std::ios::out | std::ios::app);
-        if (!output)
-            throw cRuntimeError("cannot append terminal message CSV '%s'", terminalLogFile.c_str());
-        output << std::setprecision(17) << receiveTime << ',' << csvEscape("collectionPoint") << ','
-               << csvEscape(messageType) << ',' << csvEscape(packetName) << ','
-               << csvEscape(displaySender) << ',' << csvEscape(displaySourceId) << ','
-               << sequence << ',' << payloadBytes << ',' << csvEscape(displaySourceId) << ','
-               << sentAtNanoseconds << ',' << sentAtSeconds << ",,,,,,,," << bytesToHex(bytes) << ','
-               << csvEscape(status->getHopHistory()) << '\n';
-        output.flush();
-
-        ++collectorReceived;
-        emit(collectorReceivedSignal, 1L);
-        emit(endToEndDelaySignal, simTime() - status->getSentAt());
-        EV_INFO << "TERMINAL_MESSAGE time=" << receiveTime << " type=" << messageType
-                << " sender=" << displaySender << " source=" << displaySourceId
-                << " sequence=" << sequence << " payloadBytes=" << payloadBytes
-                << " payloadSentAtNs=" << sentAtNanoseconds << " payloadHex=" << bytesToHex(bytes)
-                << " hops={" << status->getHopHistory() << "}\n";
-        inet::UdpSink::processPacket(packet);
-    }
-
-    /** Records the number of unique reports delivered to the terminal. */
-    void finish() override
-    {
-        inet::UdpSink::finish();
-        recordScalar("collectorReportsReceived", collectorReceived);
-    }
-};
 
 } // namespace antisubmarine::acoustic
 
 Define_Module(antisubmarine::acoustic::AntiSubmarineApp);
-Define_Module(antisubmarine::acoustic::AntiSubmarineTerminalSink);

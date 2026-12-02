@@ -15,21 +15,14 @@ class CircularBounceMobility : public inet::MovingMobilityBase
     double centerX = 0;
     double centerY = 0;
 
-    /**
-     * Advances position along the current velocity vector.
-     * @param seconds Elapsed movement duration in seconds.
-     * Updates the stored x/y position.
-     */
+    /** Advances position along the current velocity vector. */
     void moveStraight(double seconds)
     {
         lastPosition.x += lastVelocity.x * seconds;
         lastPosition.y += lastVelocity.y * seconds;
     }
 
-    /**
-     * Computes when the current straight path reaches the circular boundary.
-     * @return Time to boundary in seconds, or infinity when no hit exists.
-     */
+    /** Computes when the current straight path reaches the circular boundary. */
     double timeToBoundary() const
     {
         double x = lastPosition.x - centerX;
@@ -53,10 +46,7 @@ class CircularBounceMobility : public inet::MovingMobilityBase
         return time < 0 ? std::numeric_limits<double>::infinity() : time;
     }
 
-    /**
-     * Reflects velocity across the boundary normal at the current position.
-     * Snaps position to the boundary and updates velocity direction.
-     */
+    /** Reflects velocity across the boundary normal at the current position. */
     void reflectFromBoundary()
     {
         double x = lastPosition.x - centerX;
@@ -79,12 +69,7 @@ class CircularBounceMobility : public inet::MovingMobilityBase
     }
 
   protected:
-    /**
-     * Loads movement settings and initializes the seeded heading.
-     * @param stage Current OMNeT++ initialization stage.
-     * Sets speed, boundary geometry, velocity, and stationary state.
-     * @throws cRuntimeError if movement parameters are invalid.
-     */
+    /** Loads movement settings and initializes the seeded heading. */
     void initialize(int stage) override
     {
         inet::MovingMobilityBase::initialize(stage);
@@ -106,11 +91,7 @@ class CircularBounceMobility : public inet::MovingMobilityBase
         stationary = speed == 0;
     }
 
-    /**
-     * Advances movement and reflects at each circular-boundary collision.
-     * Updates position and velocity for elapsed simulation time.
-     * @throws cRuntimeError if an excessive number of reflections occurs in one update.
-     */
+    /** Advances movement and reflects at each circular-boundary collision. */
     void move() override
     {
         double remaining = (inet::simTime() - lastUpdate).dbl();

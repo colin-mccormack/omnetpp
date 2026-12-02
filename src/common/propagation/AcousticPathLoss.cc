@@ -15,11 +15,7 @@ namespace propagation {
 
 Define_Module(AcousticPathLoss);
 
-/**
- * Reads and validates the path-loss parameters during local initialization.
- *
- * @param stage OMNeT++ initialization stage; settings are read at INITSTAGE_LOCAL.
- */
+/** Reads and validates the path-loss parameters during local initialization. */
 void AcousticPathLoss::initialize(int stage)
 {
     inet::physicallayer::PathLossBase::initialize(stage);
@@ -29,20 +25,16 @@ void AcousticPathLoss::initialize(int stage)
         effectiveFrequencyHz = par("effectiveFrequency").doubleValue();
         fluctuationStdDevDb = par("fluctuationStdDev").doubleValue();
         fluctuationCorrelationTimeSec = par("fluctuationCorrelationTime").doubleValue();
+        lowFrequencyFluctuationFrequencyHz = par("lowFrequencyFluctuationFrequency").doubleValue();
+        lowFrequencyFluctuationStdDevDb = par("lowFrequencyFluctuationStdDev").doubleValue();
+        lowFrequencyFluctuationCorrelationTimeSec = par("lowFrequencyFluctuationCorrelationTime").doubleValue();
 
-        if ((!std::isfinite(spreadingFactor) || spreadingFactor <= 0) || (!std::isfinite(effectiveFrequencyHz) || effectiveFrequencyHz <= 0) || (!std::isfinite(fluctuationStdDevDb) || fluctuationStdDevDb < 0) || (!std::isfinite(fluctuationCorrelationTimeSec) || fluctuationCorrelationTimeSec <= 0))
-            throw omnetpp::cRuntimeError("AcousticPathLoss requires positive finite spreadingFactor, effectiveFrequency, and fluctuationCorrelationTime, and a nonnegative finite fluctuationStdDev");
+        if ((!std::isfinite(spreadingFactor) || spreadingFactor <= 0) || (!std::isfinite(effectiveFrequencyHz) || effectiveFrequencyHz <= 0) || (!std::isfinite(fluctuationStdDevDb) || fluctuationStdDevDb < 0) || (!std::isfinite(fluctuationCorrelationTimeSec) || fluctuationCorrelationTimeSec <= 0) || (!std::isfinite(lowFrequencyFluctuationFrequencyHz) || lowFrequencyFluctuationFrequencyHz < 0) || (!std::isfinite(lowFrequencyFluctuationStdDevDb) || lowFrequencyFluctuationStdDevDb < 0) || (!std::isfinite(lowFrequencyFluctuationCorrelationTimeSec) || lowFrequencyFluctuationCorrelationTimeSec < 0) || (lowFrequencyFluctuationStdDevDb > 0 && lowFrequencyFluctuationCorrelationTimeSec <= 0))
+            throw omnetpp::cRuntimeError("AcousticPathLoss requires positive finite spreadingFactor, effectiveFrequency, and fluctuationCorrelationTime; nonnegative finite fluctuation standard deviations and frequency cutoff; and a positive low-frequency correlation time when low-frequency variation is enabled");
     }
 }
 
-/**
- * Calculates deterministic transmission loss from distance and carrier frequency using spreading loss and Thorp absorption 
- *
- * @param distanceMeters Target transmission loss in dB.
- * @param frequencyHz Carrier frequency in hertz.
- * @param spreadingFactor Spreading-loss exponent.
- * @return Total dB loss
- */
+/** Calculates deterministic transmission loss using spreading and Thorp absorption. */
 double AcousticPathLoss::transmissionLossDb(double distanceMeters, double frequencyHz, double spreadingFactor)
 {
     if ((!std::isfinite(distanceMeters) || distanceMeters < 0) || (!std::isfinite(frequencyHz) || frequencyHz <= 0) || (!std::isfinite(spreadingFactor) || spreadingFactor <= 0))
@@ -64,14 +56,7 @@ double AcousticPathLoss::transmissionLossDb(double distanceMeters, double freque
     return spreadingLossDb + absorptionLossDb;
 }
 
-/**
- * NOT USED Required by inet IPathLoss Interface. Finds the distance that produces the supplied deterministic dB loss.
- *
- * @param lossDb Target transmission loss in dB.
- * @param frequencyHz Carrier frequency in hertz.
- * @param spreadingFactor Spreading-loss exponent.
- * @return Estimated distance in metres, or NaN if the target is outside the search range.
- */
+/** Finds the distance that produces the supplied deterministic path loss. */
 double AcousticPathLoss::rangeMeters(double lossDb, double frequencyHz, double spreadingFactor)
 {
     const bool lossIsInvalid = !std::isfinite(lossDb) || lossDb < 0;
@@ -98,16 +83,7 @@ double AcousticPathLoss::rangeMeters(double lossDb, double frequencyHz, double s
     return (lowestPossibleDistance + highestPossibleDistance) / 2;
 }
 
-/**
- * Implements INET's parameter-only path-loss interface.
- * This form has no transmission time or endpoint identities, so it returns
- * deterministic spreading and absorption loss without channel fluctuation.
- *
- * @param propagationSpeed Unused; this model's loss equation has no speed term.
- * @param frequency Carrier frequency required for the range estimate.
- * @param distance Distance between radio endpoints.
- * @return Linear power ratio expected by INET.
- */
+/** Implements INET's parameter-only path-loss interface. */
 double AcousticPathLoss::computePathLoss(inet::mps, inet::Hz frequency, inet::m distance) const
 {
     // INET may query path loss with a zero placeholder frequency during setup.
@@ -121,16 +97,10 @@ double AcousticPathLoss::computePathLoss(inet::mps, inet::Hz frequency, inet::m 
     return powerRatio;
 }
 
-/**
- * Maintains one exponentially correlated Gaussian loss sample per link.
- *
- * @param link Stable key made from the two endpoint positions and carrier frequency.
- * @param time Arrival start time used to advance the link's random process.
- * @return Current additional loss in dB; zero when variation is disabled.
- */
-double AcousticPathLoss::getFluctuationDb(const LinkKey& link, omnetpp::simtime_t time) const
+/** Maintains one exponentially correlated Gaussian loss sample per link. */
+double AcousticPathLoss::getFluctuationDb(const LinkKey& link, omnetpp::simtime_t time, double standardDeviationDb, double correlationTimeSec) const
 {
-    if (fluctuationStdDevDb == 0)
+    if (standardDeviationDb == 0)
         return 0;
 
     // Keep one evolving random value for each link, rather than drawing an
@@ -139,7 +109,7 @@ double AcousticPathLoss::getFluctuationDb(const LinkKey& link, omnetpp::simtime_
     if (savedState == linkFluctuations.end()) {
         // Start with a zero-mean Gaussian value whose standard deviation is
         // the configured fluctuationStdDev, in dB.
-        const double initialFluctuationDb = normal(0, fluctuationStdDevDb, 1);
+        const double initialFluctuationDb = normal(0, standardDeviationDb, 1);
         FluctuationState initialState;
         initialState.time = time;
         initialState.valueDb = initialFluctuationDb;
@@ -152,9 +122,9 @@ double AcousticPathLoss::getFluctuationDb(const LinkKey& link, omnetpp::simtime_
         const double elapsedSeconds = (time - state.time).dbl();
         // Exponential correlation retains more of the old value when less
         // simulation time has passed. The configured time is the decay scale.
-        const double retainedFraction = std::exp(-elapsedSeconds / fluctuationCorrelationTimeSec);
+        const double retainedFraction = std::exp(-elapsedSeconds / correlationTimeSec);
         const double remainingVarianceFraction = 1.0 - retainedFraction * retainedFraction;
-        const double randomUpdateStdDevDb = fluctuationStdDevDb
+        const double randomUpdateStdDevDb = standardDeviationDb
                 * std::sqrt(std::max(0.0, remainingVarianceFraction));
         // Add only enough Gaussian noise to keep the process at the configured
         // stationary standard deviation as the previous sample decays.
@@ -167,13 +137,7 @@ double AcousticPathLoss::getFluctuationDb(const LinkKey& link, omnetpp::simtime_
     return state.valueDb;
 }
 
-/**
- * Implements INET's per-reception path-loss interface.
- *
- * @param transmission Signal transmission, used for sender position and carrier.
- * @param arrival This receiver's arrival, used for receiver position and time.
- * @return Linear power ratio after deterministic and time-varying loss.
- */
+/** Implements INET's per-reception path-loss interface. */
 double AcousticPathLoss::computePathLoss(const inet::physicallayer::ITransmission *transmission,
         const inet::physicallayer::IArrival *arrival) const
 {
@@ -214,23 +178,19 @@ double AcousticPathLoss::computePathLoss(const inet::physicallayer::ITransmissio
     // First calculate the distance/frequency loss, then add this link's
     // time-correlated variation in dB.
     const double deterministicLossDb = transmissionLossDb(distanceMeters, frequencyHz, spreadingFactor);
-    const double fluctuationDb = getFluctuationDb(link, arrival->getStartTime());
+    const bool isLowFrequencyLink = lowFrequencyFluctuationFrequencyHz > 0 &&
+            frequencyHz <= lowFrequencyFluctuationFrequencyHz;
+    const double fluctuationStdDevDbForLink = isLowFrequencyLink ? lowFrequencyFluctuationStdDevDb : fluctuationStdDevDb;
+    const double fluctuationCorrelationTimeSecForLink = isLowFrequencyLink ?
+            lowFrequencyFluctuationCorrelationTimeSec : fluctuationCorrelationTimeSec;
+    const double fluctuationDb = getFluctuationDb(link, arrival->getStartTime(), fluctuationStdDevDbForLink, fluctuationCorrelationTimeSecForLink);
     const double totalLossDb = deterministicLossDb + fluctuationDb;
     // INET expects a linear power ratio, so convert total loss from dB here.
     const double powerRatio = std::pow(10.0, -totalLossDb / 10.0);
     return powerRatio;
 }
 
-/**
- * Implements INET's inverse-loss query used for estimating communication range.
- * If INET has no carrier frequency configured, it returns NaN to indicate that
- * this model cannot supply a frequency-specific range estimate.
- *
- * @param propagationSpeed Unused; the loss equation has no speed term.
- * @param frequency Carrier frequency; a non-finite or nonpositive value is unspecified.
- * @param loss Linear power ratio to convert back to distance.
- * @return Estimated range in metres, or NaN when the ratio is invalid.
- */
+/** Implements INET's inverse-loss query used for estimating communication range. */
 inet::m AcousticPathLoss::computeRange(inet::mps, inet::Hz frequency, double loss) const
 {
     const bool lossIsInvalid = !std::isfinite(loss) || loss <= 0;

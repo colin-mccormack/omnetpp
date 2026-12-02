@@ -5,6 +5,7 @@
 
 namespace acousticcommon::format {
 
+/** Escapes a string as one quoted CSV field. */
 std::string csvEscape(const std::string& value)
 {
     std::string escaped = "\"";
@@ -18,6 +19,7 @@ std::string csvEscape(const std::string& value)
     return escaped;
 }
 
+/** Encodes a byte vector as lowercase hexadecimal text. */
 std::string bytesToHex(const std::vector<uint8_t>& bytes)
 {
     std::ostringstream output;
