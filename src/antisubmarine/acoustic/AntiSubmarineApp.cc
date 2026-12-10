@@ -2,12 +2,9 @@
 #include <cstdint>
 #include <algorithm>
 #include <deque>
-#include <fstream>
-#include <iomanip>
 #include <map>
 #include <set>
 #include <string>
-#include <vector>
 
 #include <omnetpp.h>
 #include "inet/applications/udpapp/UdpSink.h"
@@ -15,12 +12,10 @@
 #include "inet/common/ProtocolTag_m.h"
 #include "inet/common/TimeTag_m.h"
 #include "inet/common/packet/Packet.h"
-#include "inet/mobility/contract/IMobility.h"
 #include "inet/common/Units.h"
 #include "inet/networklayer/common/L3AddressResolver.h"
 #include "inet/transportlayer/contract/udp/UdpSocket.h"
 #include "../../common/format/NodeLabels.h"
-#include "../../common/format/TextEncoding.h"
 #include "../../common/packets/AcousticHopHistory.h"
 #include "../../common/packets/AcousticNodeStatusDetection_m.h"
 #include "../../common/acoustic/AcousticDetection.h"
@@ -32,20 +27,10 @@ using namespace omnetpp;
 
 namespace antisubmarine::acoustic {
 
-using acousticcommon::format::bytesToHex;
-using acousticcommon::format::csvEscape;
 using acousticcommon::format::displayNodeLabel;
 using acousticcommon::format::displayNodePath;
-using antisubmarine::acoustic::payload::decodeSentAtNanoseconds;
-using antisubmarine::acoustic::payload::encodeStatusPayload;
 using antisubmarine::acoustic::payload::toSentAtNanoseconds;
 using antisubmarine::acoustic::payload::validateStatusPayload;
-
-namespace {
-
-std::map<std::string, bool> initializedPacketLogFiles;
-
-} // namespace
 
 /** A report that keeps its identity while it moves between acoustic nodes. */
 class AntiSubmarineFrame : public inet::Packet
@@ -54,13 +39,10 @@ class AntiSubmarineFrame : public inet::Packet
     std::string sourceId;
     std::string senderPath;
     std::string nextHopPath;
-    inet::Coord senderPosition;
     int sequence = 0;
     int payloadBytes = 0;
-    int hopCount = 0;
     simtime_t createdAt;
     std::string hopHistory;
-    bool pendingForward = false;
     bool originatedHere = false;
 
     /** Creates an empty report packet. */
@@ -69,8 +51,8 @@ class AntiSubmarineFrame : public inet::Packet
     /** Copies packet contents and AntiSubmarine routing metadata. */
     AntiSubmarineFrame(const AntiSubmarineFrame& other) : inet::Packet(other),
         sourceId(other.sourceId), senderPath(other.senderPath), nextHopPath(other.nextHopPath),
-        senderPosition(other.senderPosition), sequence(other.sequence), payloadBytes(other.payloadBytes),
-        hopCount(other.hopCount), createdAt(other.createdAt), hopHistory(other.hopHistory), pendingForward(other.pendingForward),
+        sequence(other.sequence), payloadBytes(other.payloadBytes),
+        createdAt(other.createdAt), hopHistory(other.hopHistory),
         originatedHere(other.originatedHere) {}
 
     /** Creates an independent frame duplicate. */
@@ -96,9 +78,16 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     std::string terminalDestination;
     int terminalPort = -1;
     double alohaMaxBackoff = 5;
+    simtime_t detectorAlertInterval = SIMTIME_ZERO;
+    simtime_t detectorSampleInterval = SIMTIME_ZERO;
+    simtime_t nextDetectorAlertDeadline = SIMTIME_ZERO;
+    simtime_t nextDetectorAlertTime = SIMTIME_ZERO;
+    simtime_t latestDetectorSampleTime = SIMTIME_ZERO;
     int latestMeanDisturbancePowerDeciDbm = 0;
     int latestSignalPresentMilliseconds = 0;
     bool detectorSampleAvailable = false;
+    bool statusReportPending = false;
+    bool fastReportPending = false;
     cMessage *statusTimer = nullptr;
     cMessage *fastTimer = nullptr;
     cMessage *transmitTimer = nullptr;
@@ -108,7 +97,6 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     simsignal_t receiverForwardedSignal;
     simsignal_t receiverPerDropSignal;
     simsignal_t phyErrorDropSignal;
-    std::string packetLogFile;
     long receiverReceived = 0;
     long receiverForwarded = 0;
 
@@ -116,21 +104,6 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     cModule *getNetwork() const
     {
         return getParentModule()->getParentModule();
-    }
-
-    /** Reads a node's current three-dimensional position. */
-    inet::Coord positionOf(cModule *node) const
-    {
-        cModule *mobility = node == nullptr ? nullptr : node->getSubmodule("mobility");
-        if (mobility == nullptr)
-            throw cRuntimeError("AntiSubmarine node is missing its mobility module");
-        return check_and_cast<inet::IMobility *>(mobility)->getCurrentPosition();
-    }
-
-    /** Computes the three-dimensional distance between two nodes. */
-    double distanceBetween(cModule *first, cModule *second) const
-    {
-        return positionOf(first).distance(positionOf(second));
     }
 
     /** Reads and validates the packet-error probability configured on the medium. */
@@ -144,16 +117,6 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         if (!std::isfinite(errorRate) || errorRate < 0 || errorRate > 1)
             throw cRuntimeError("packetErrorRate must be between 0 and 1");
         return errorRate;
-    }
-
-    /** Builds the existing CSV byte representation from the typed packet payload. */
-    std::vector<uint8_t> getPayloadBytesForLog(const AntiSubmarineFrame *frame) const
-    {
-        const auto status = inet::dynamicPtrCast<const AcousticNodeStatusDetection>(
-                frame->peekData(inet::Chunk::PF_ALLOW_INCORRECT));
-        if (status != nullptr)
-            return encodeStatusPayload(*status, frame->payloadBytes);
-        throw cRuntimeError("AntiSubmarine frame has an unsupported payload");
     }
 
     /** Adds a report to the FIFO and attempts transmission. */
@@ -178,20 +141,8 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     void sendFrame(AntiSubmarineFrame *frame)
     {
         const std::string key = acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence);
-        if (!frame->originatedHere &&
-                positionOf(getParentModule()).distance(positionOf(getNetwork()->getSubmodule("receiver"))) >=
-                frame->senderPosition.distance(positionOf(getNetwork()->getSubmodule("receiver")))) {
-            pendingForwardReports.erase(key);
-            completedReports.insert(key);
-            delete frame;
-            tryTransmit();
-            return;
-        }
         frame->senderPath = getParentModule()->getFullPath();
-        frame->senderPosition = positionOf(getParentModule());
         frame->nextHopPath = "broadcast";
-        ++frame->hopCount;
-        frame->pendingForward = false;
         acoustichops::closeOpenHop(frame->hopHistory, simTime());
         completedReports.insert(key);
         pendingOriginReports.erase(key);
@@ -203,12 +154,22 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         frame->setName(packetName.c_str());
         frame->addTagIfAbsent<inet::PacketProtocolTag>()->setProtocol(&inet::Protocol::unknown);
 
-        recordPacketHop("SEND", frame, getParentModule()->getFullPath(), frame->nextHopPath,
-                getPayloadBytesForLog(frame));
-
-        constexpr double radioHeaderBits = 8;
-        double bits = frame->payloadBytes * 8.0 + radioHeaderBits;
-        double transmitSeconds = bits / par("bitrate").doubleValue();
+        cModule *radio = getParentModule()->getSubmodule("radio");
+        cModule *transmitter = radio == nullptr ? nullptr : radio->getSubmodule("transmitter");
+        if (transmitter == nullptr || !transmitter->hasPar("bitrate") ||
+                !transmitter->hasPar("headerLength") || !transmitter->hasPar("preambleDuration")) {
+            delete frame;
+            throw cRuntimeError("AntiSubmarine radio transmitter must define bitrate, headerLength, and preambleDuration");
+        }
+        const double bitrate = transmitter->par("bitrate").doubleValue();
+        const double headerBits = transmitter->par("headerLength").intValue();
+        const double preambleSeconds = transmitter->par("preambleDuration").doubleValue();
+        if (!std::isfinite(bitrate) || bitrate <= 0 || !std::isfinite(headerBits) || headerBits < 0 ||
+                !std::isfinite(preambleSeconds) || preambleSeconds < 0) {
+            delete frame;
+            throw cRuntimeError("radio bitrate, header length, and preamble duration must be valid");
+        }
+        const double transmitSeconds = preambleSeconds + (frame->payloadBytes * 8.0 + headerBits) / bitrate;
         if (!std::isfinite(transmitSeconds) || transmitSeconds <= 0) {
             delete frame;
             throw cRuntimeError("report transmission duration must be positive");
@@ -219,33 +180,10 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         scheduleAt(simTime() + transmitSeconds, transmitTimer);
     }
 
-    /** Returns this mobile's current distance to the fixed receiver. */
-    double distanceToReceiver() const
-    {
-        const inet::Coord receiverPosition = positionOf(getNetwork()->getSubmodule("receiver"));
-        return positionOf(getParentModule()).distance(receiverPosition);
-    }
-
-    /** Cancels a queued or scheduled copy after a useful duplicate is overheard. */
-    void cancelPendingForward(const std::string& key)
-    {
-        const auto pending = pendingForwardReports.find(key);
-        if (pending == pendingForwardReports.end())
-            return;
-
-        AntiSubmarineFrame *frame = pending->second;
-        cancelEvent(frame);
-        pendingReports.erase(std::remove(pendingReports.begin(), pendingReports.end(), frame), pendingReports.end());
-        pendingForwardReports.erase(pending);
-        delete frame;
-        completedReports.insert(key);
-    }
-
-    /** Schedules an eligible forwarding copy after an unslotted ALOHA backoff. */
+    /** Schedules one forwarding copy after an unslotted ALOHA backoff. */
     void scheduleForward(AntiSubmarineFrame *frame)
     {
         const std::string key = acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence);
-        frame->pendingForward = true;
         pendingForwardReports[key] = frame;
         // Randomized delay reduces repeated local broadcasts without carrier sensing.
         scheduleAt(simTime() + uniform(0, alohaMaxBackoff), frame);
@@ -316,6 +254,54 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         scheduleAt(simTime() + uniform(0, alohaMaxBackoff), frame);
     }
 
+    /** Returns the detector sample boundary at or after an alert deadline. */
+    simtime_t sampleBoundaryAtOrAfter(simtime_t deadline) const
+    {
+        const int64_t intervalTicks = detectorSampleInterval.raw();
+        const int64_t deadlineTicks = deadline.raw();
+        const int64_t sampleCount = deadlineTicks / intervalTicks + (deadlineTicks % intervalTicks != 0);
+        return SimTime::fromRaw(sampleCount * intervalTicks);
+    }
+
+    /** Selects the packet counter that matches the report's modeled payload. */
+    simsignal_t generatedSignalForPayload(int payloadBytes) const
+    {
+        if (payloadBytes == 60)
+            return status60GeneratedSignal;
+        if (payloadBytes == 180)
+            return status180GeneratedSignal;
+        throw cRuntimeError("fastPayloadBytes must select a supported AntiSubmarine report format");
+    }
+
+    /** Holds a coincident report timer until the same-time detector reading arrives. */
+    bool shouldWaitForDetectorSample() const
+    {
+        return simTime() >= nextDetectorAlertDeadline && latestDetectorSampleTime < nextDetectorAlertTime;
+    }
+
+    /** Keeps periodic report deadlines on their original cadence after a sample wait. */
+    void scheduleNextReport(cMessage *timer, simtime_t interval)
+    {
+        const simtime_t nextTime = timer->getArrivalTime() + interval;
+        scheduleAt(std::max(nextTime, simTime()), timer);
+    }
+
+    /** Generates and reschedules report timers held for the detector at this time. */
+    void releasePendingReports()
+    {
+        if (statusReportPending) {
+            statusReportPending = false;
+            generateReport(60, status60GeneratedSignal);
+            scheduleNextReport(statusTimer, par("statusReportInterval"));
+        }
+        if (fastReportPending) {
+            fastReportPending = false;
+            const int payloadBytes = par("fastPayloadBytes").intValue();
+            generateReport(payloadBytes, generatedSignalForPayload(payloadBytes));
+            scheduleNextReport(fastTimer, par("fastReportInterval"));
+        }
+    }
+
     /** Applies physical and receiver packet-error checks to a frame. */
     bool frameHasNoErrors(AntiSubmarineFrame *frame)
     {
@@ -334,12 +320,9 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         return true;
     }
 
-    /** Accepts decoded unique reports and schedules only receiver-progressing copies. */
+    /** Accepts decoded unique reports and schedules one location-free flood copy. */
     void handleReceivedFrame(AntiSubmarineFrame *frame)
     {
-        recordPacketHop("RECEIVE", frame, frame->senderPath,
-                getParentModule()->getFullPath(), getPayloadBytesForLog(frame));
-
         if (!frameHasNoErrors(frame))
             return;
 
@@ -363,25 +346,15 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             return;
         }
 
-        const double senderDistance = frame->senderPosition.distance(
-                positionOf(getNetwork()->getSubmodule("receiver")));
-        const double selfDistance = distanceToReceiver();
         const auto pending = pendingForwardReports.find(key);
         if (pending != pendingForwardReports.end()) {
-            // Suppress only after hearing this report from an equally or more advanced forwarder.
-            if (senderDistance <= selfDistance)
-                cancelPendingForward(key);
             delete frame;
             return;
         }
 
-        // Each node uses only its own and the receiver's position plus the sender position carried in the packet.
-        if (selfDistance < senderDistance) {
-            acoustichops::appendOpenHop(frame->hopHistory, displayNodeLabel(nodeId), simTime());
-            scheduleForward(frame);
-        } else {
-            delete frame;
-        }
+        // Each node forwards a report at most once and does not inspect other nodes' positions.
+        acoustichops::appendOpenHop(frame->hopHistory, displayNodeLabel(nodeId), simTime());
+        scheduleForward(frame);
     }
 
     /** Returns the staged initialization count used by the receiver's UDP socket. */
@@ -409,15 +382,27 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             throw cRuntimeError("role must be mobile or receiver");
         if (role == "mobile" && nodeId.empty())
             throw cRuntimeError("mobile nodes require a nodeId");
+        if (role == "mobile") {
+            cModule *detector = getParentModule()->getSubmodule("detector");
+            if (detector == nullptr || !detector->hasPar("alertInterval"))
+                throw cRuntimeError("mobile AntiSubmarine node requires a detector with alertInterval");
+            const double alertIntervalSeconds = detector->par("alertInterval").doubleValue();
+            if (!detector->hasPar("sampleInterval"))
+                throw cRuntimeError("mobile AntiSubmarine node requires a detector with sampleInterval");
+            const double sampleIntervalSeconds = detector->par("sampleInterval").doubleValue();
+            if (!std::isfinite(alertIntervalSeconds) || alertIntervalSeconds <= 0 ||
+                    !std::isfinite(sampleIntervalSeconds) || sampleIntervalSeconds <= 0 ||
+                    alertIntervalSeconds < sampleIntervalSeconds)
+                throw cRuntimeError("detector alertInterval and sampleInterval must be finite, positive, and ordered");
+            detectorAlertInterval = SimTime(alertIntervalSeconds);
+            detectorSampleInterval = SimTime(sampleIntervalSeconds);
+            nextDetectorAlertDeadline = detectorAlertInterval;
+            nextDetectorAlertTime = sampleBoundaryAtOrAfter(nextDetectorAlertDeadline);
+        }
 
         packetErrorRate = readPacketErrorRate();
         receiverPerRamp.configure(this, packetErrorRate);
         if (receiverPerRamp.isEnabled()) EV_INFO << receiverPerRamp.sampleSummary(this) << '\n';
-        const std::string configuredPacketLogFile = par("packetLogFile").stdstringValue();
-        packetLogFile = getEnvir()->getConfig()->substituteVariables(configuredPacketLogFile.c_str());
-        if (packetLogFile.empty())
-            throw cRuntimeError("packetLogFile must be configured for AntiSubmarine payload logging");
-        initializePacketLogFile();
         alohaMaxBackoff = par("alohaMaxBackoff").doubleValue();
         if (alohaMaxBackoff <= 0 || !std::isfinite(alohaMaxBackoff))
             throw cRuntimeError("alohaMaxBackoff must be finite and positive");
@@ -439,72 +424,32 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         double fastInterval = par("fastReportInterval").doubleValue();
         if (statusInterval <= 0 || fastInterval < 0)
             throw cRuntimeError("report intervals must be positive (or zero to disable fast reports)");
+        if (fastInterval > 0)
+            generatedSignalForPayload(par("fastPayloadBytes").intValue());
         scheduleAt(simTime(), statusTimer);
         if (fastInterval > 0)
             scheduleAt(simTime(), fastTimer);
-    }
-
-    /** Initializes the per-run packet-hop CSV once per configured path. */
-    void initializePacketLogFile()
-    {
-        if (initializedPacketLogFiles.count(packetLogFile))
-            return;
-
-        std::ofstream output(packetLogFile, std::ios::out | std::ios::trunc);
-        if (!output)
-            throw cRuntimeError("cannot create AntiSubmarine packet log CSV '%s'", packetLogFile.c_str());
-        output << "sim_time_s,event,at_node,from_node,to_node,source_node_id,sequence,payload_bytes,"
-                  "payload_node_id,payload_sent_at_ns,payload_hex\n";
-        output.flush();
-        initializedPacketLogFiles[packetLogFile] = true;
-    }
-
-    /** Records one application-level send or receive copy to CSV and the OMNeT++ log. */
-    void recordPacketHop(const char *event, const AntiSubmarineFrame *frame,
-            const std::string& fromNode, const std::string& toNode,
-            const std::vector<uint8_t>& bytes)
-    {
-        if (bytes.size() != static_cast<size_t>(frame->payloadBytes))
-            throw cRuntimeError("packet %s has %zu payload bytes; expected %d", frame->getName(),
-                    bytes.size(), frame->payloadBytes);
-
-        const std::string atNode = std::string(event) == "SEND" ? fromNode : toNode;
-        const std::string payloadNodeId(bytes.begin(), bytes.begin() + 2);
-        const std::string displayAtNode = displayNodePath(atNode);
-        const std::string displayFromNode = displayNodePath(fromNode);
-        const std::string displayToNode = displayNodePath(toNode);
-        const std::string displaySourceId = displayNodeLabel(frame->sourceId);
-        const std::string displayPayloadNodeId = displayNodeLabel(payloadNodeId);
-        const int64_t sentAtNanoseconds = decodeSentAtNanoseconds(bytes);
-        const std::string payloadHex = bytesToHex(bytes);
-        const double eventTime = simTime().dbl();
-
-        std::ofstream output(packetLogFile, std::ios::out | std::ios::app);
-        if (!output)
-            throw cRuntimeError("cannot append AntiSubmarine packet log CSV '%s'", packetLogFile.c_str());
-        output << std::setprecision(17) << eventTime << ',' << event << ','
-               << csvEscape(displayAtNode) << ',' << csvEscape(displayFromNode) << ',' << csvEscape(displayToNode) << ','
-               << csvEscape(displaySourceId) << ',' << frame->sequence << ',' << bytes.size() << ','
-               << csvEscape(displayPayloadNodeId) << ',' << sentAtNanoseconds << ',' << payloadHex << '\n';
-        output.flush();
-
-        EV_INFO << "PACKET_HOP event=" << event << " at=" << displayAtNode
-                << " from=" << displayFromNode << " to=" << displayToNode
-                << " source=" << displaySourceId << " sequence=" << frame->sequence
-                << " payloadBytes=" << bytes.size() << " payloadNodeId=" << displayPayloadNodeId
-                << " payloadSentAtNs=" << sentAtNanoseconds << " payloadHex=" << payloadHex << '\n';
     }
 
     /** Handles report timers, ALOHA backoff expiry, socket replies, and radio frames. */
     void handleMessage(cMessage *message) override
     {
         if (message == statusTimer) {
-            generateReport(60, status60GeneratedSignal);
-            scheduleAt(simTime() + par("statusReportInterval"), statusTimer);
+            if (shouldWaitForDetectorSample())
+                statusReportPending = true;
+            else {
+                generateReport(60, status60GeneratedSignal);
+                scheduleNextReport(statusTimer, par("statusReportInterval"));
+            }
         }
         else if (message == fastTimer) {
-            generateReport(par("fastPayloadBytes").intValue(), status180GeneratedSignal);
-            scheduleAt(simTime() + par("fastReportInterval"), fastTimer);
+            if (shouldWaitForDetectorSample())
+                fastReportPending = true;
+            else {
+                const int payloadBytes = par("fastPayloadBytes").intValue();
+                generateReport(payloadBytes, generatedSignalForPayload(payloadBytes));
+                scheduleNextReport(fastTimer, par("fastReportInterval"));
+            }
         }
         else if (message == transmitTimer) {
             transmitterBusy = false;
@@ -516,6 +461,10 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
                 latestMeanDisturbancePowerDeciDbm = static_cast<int>(std::lround(detection->receivedPowerDbm * 10));
                 latestSignalPresentMilliseconds = static_cast<int>(std::lround(detection->signalPresentSeconds * 1000));
                 detectorSampleAvailable = true;
+                latestDetectorSampleTime = detection->detectionTime;
+                nextDetectorAlertDeadline += detectorAlertInterval;
+                nextDetectorAlertTime = sampleBoundaryAtOrAfter(nextDetectorAlertDeadline);
+                releasePendingReports();
             }
             delete detection;
         }
@@ -523,7 +472,6 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
             AntiSubmarineFrame *frame = check_and_cast<AntiSubmarineFrame *>(message);
             if (frame->originatedHere)
                 pendingOriginReports.erase(acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence));
-            frame->pendingForward = false;
             queueReport(frame);
         }
         else if (message->arrivedOn("socketIn"))

@@ -8,15 +8,12 @@ simple AntiSubmarineApp
         @class(antisubmarine::acoustic::AntiSubmarineApp);
         string role;
         string nodeId = default("");
-        string packetLogFile = default("");
         string terminalDestination = default("");
         int terminalPort = default(-1);
         double alohaMaxBackoff @unit(s) = default(5s);
         double statusReportInterval @unit(s) = default(0s);
         double fastReportInterval @unit(s) = default(0s);
         int fastPayloadBytes = default(180);
-        double linkRange @unit(m) = default(5km);
-        double bitrate @unit(bps) = default(1kbps);
         double receiverPerStart = default(-1);
         double receiverPerEnd = default(-1);
         double receiverPerStartTime @unit(s) = default(-1s);

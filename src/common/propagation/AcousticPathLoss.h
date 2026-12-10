@@ -17,6 +17,7 @@ class AcousticPathLoss : public inet::physicallayer::PathLossBase
     double effectiveFrequencyHz = 500;
     double fluctuationStdDevDb = 0;
     double fluctuationCorrelationTimeSec = 1;
+    double fluctuationPositionResolutionMeters = 0;
     double lowFrequencyFluctuationFrequencyHz = 0;
     double lowFrequencyFluctuationStdDevDb = 0;
     double lowFrequencyFluctuationCorrelationTimeSec = 0;

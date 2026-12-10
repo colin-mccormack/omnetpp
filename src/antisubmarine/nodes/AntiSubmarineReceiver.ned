@@ -12,7 +12,6 @@ module AntiSubmarineReceiver extends StandardHost
         double y @unit(m) = default(600m);
         double z @unit(m) = default(-100m);
         double bitrate @unit(bps) = default(1kbps);
-        string packetLogFile = default("");
         string terminalDestination = default("terminalHost");
         int terminalPort = default(5000);
         double receiverPerStart = default(-1);
@@ -43,8 +42,6 @@ module AntiSubmarineReceiver extends StandardHost
             parameters:
                 role = "receiver";
                 nodeId = parent.nodeId;
-                packetLogFile = parent.packetLogFile;
-                bitrate = parent.bitrate;
                 terminalDestination = parent.terminalDestination;
                 terminalPort = parent.terminalPort;
                 receiverPerStart = parent.receiverPerStart;

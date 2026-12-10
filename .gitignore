@@ -12,6 +12,8 @@ Makefile
 .settings/
 
 # Generated OMNeT++ sources and binaries
+src/omnetpp
+src/omnetpp_dbg
 *_m.h
 *_m.cc
 *.o

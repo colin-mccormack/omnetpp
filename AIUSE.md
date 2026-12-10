@@ -1603,3 +1603,104 @@ completed work, and verification or remaining validation.
 - Request: Explain why Arctic has a dedicated position visualizer and enlarge its blue background to include the far node.
 - Completed: Increased the Arctic network background height and shifted the visual projection vertically to keep the far node inside the visible map area; xyz simulation coordinates are unchanged.
 - Verification / pending: `git diff --check` and Qtenv visual inspection pending; no simulation behavior or model code changed.
+
+## 2026-12-06T14:27:08-05:00
+- Model: GPT-6
+- Request: Make Arctic detector background power consistent with other scenarios while accounting for receiver bandwidth.
+- Completed: Scaled passive detector background power by receiver bandwidth relative to the shared 10 kHz reference; set the Arctic General and named radio profile reference bandwidth to 10 kHz; documented the formula and expected per-band baselines.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build passed. Deterministic run 0, seedset 0, Arctic boat-absent 3 s vector run recorded −67.10/−74.88/−81.87 dBm for 3 kHz/500 Hz/100 Hz and zero detections; Arctic boat-present 10 s vector run also recorded those steady baselines and zero detections. Boat-absent 10 s initialization/run passed. `git diff --check` passed; Qtenv not in scope. Longer scenario validation and GUI inspection remain pending.
+
+## 2026-12-06T14:28:39-05:00
+- Model: GPT-6
+- Request: Clarify the Arctic profile's receiver-band noise readings and threshold implications.
+- Completed: Updated `docs/ARCTIC_SURVEILLANCE_SCENARIO.md` to state that unchanged receiver sensitivities are now about 21 dB above the shared-reference noise floors rather than 4 dB.
+- Verification / pending: Documentation reviewed against the configured per-band bandwidths and sensitivity values; `git diff --check` pending.
+
+## 2026-12-06T14:28:56-05:00
+- Model: GPT-6
+- Request: Correct the pending validation status for the Arctic noise documentation update.
+- Completed: Recorded the completed whitespace check for the scenario documentation.
+- Verification / pending: `git diff --check` passed.
+## 2026-12-08T00:35:40-05:00
+- Model: GPT-6
+- Request: Correct the AntiSubmarine packet-error setting shadowed by the shared INI default.
+- Completed: Removed the shared packet-error assignment and declared HarbourProtection's existing 0.5 setting in its scenario INI; AntiSubmarine's existing 0.3 setting can now apply.
+- Verification / pending: Static config inspection only; simulation rerun to confirm effective values and changed drop rates is pending. Harbour detection behavior awaits user choice.
+
+## 2026-12-08T00:37:27-05:00
+- Model: GPT-6
+- Request: Lower HarbourProtection's ferry detection threshold to address sparse detections.
+- Completed: Changed the HarbourFerryOneWeek threshold from 10 nW to 5 nW; alert cadence and other scenario settings are unchanged.
+- Verification / pending: `git diff --check` and config inspection pending; paired Harbour scenario rerun is needed to measure detection and delivery changes.
+
+## 2026-12-08T00:37:48-05:00
+- Model: GPT-6
+- Request: Record completed static verification for the AntiSubmarine and HarbourProtection configuration fixes.
+- Completed: Corrected the prior pending verification note after checking scenario-specific PER assignments and the Harbour threshold.
+- Verification / pending: `git diff --check` passed; full scenario reruns remain pending.
+
+## 2026-12-08T21:17:02-05:00
+- Model: GPT-6
+- Request: Audit and finalize AntiSubmarine radio reach and detector timing, remove obsolete report/build artifacts, and correct INI typos.
+- Completed: Removed ArcticDetectionReport sources and regenerated the ignored Makefile without its object; removed AntiSubmarine linkRange and unused frame/app fields; made the -35.68 dBm AntiSubmarine PHY thresholds effective by moving receiver thresholds into scenario INIs; held coincident reports for the detector reading while keeping the t=0 sample unavailable; corrected INI typos; removed local executables from the Git index while retaining and ignoring them; updated AntiSubmarine scenario documentation.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 debug build passed with libINET_dbg. AntiSubmarine BoatAbsent run 0 to 61 s confirmed effective thresholds and sample flags (t=0 unavailable, t=30/60 available) plus PHY loss near 5 km. Arctic BoatAbsent and Harbour General 2 s runs passed and confirmed scenario thresholds. `git diff --check` passed. Full-duration stochastic runs and Qtenv were not run; mobile-link fading correlation remains a model limitation.
+
+## 2026-12-09T03:23:53-05:00
+- Model: GPT-6
+- Request: Launch one-week present/absent detection runs for all scenarios and clarify whether a full INET rebuild is needed before using Qtenv.
+- Completed: Updated `docs/RUNNING.md` to point to the current Debug executable; started the paired run-0 Cmdenv jobs with separate outputs under `simulations/Results/BoatDetectionOneWeek-2026-12-09/`.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 environment loaded, and `make -n` reported no rebuild work. Three runs are progressing; the other launch sessions have not produced logs yet. Full results and interactive Qtenv launch remain pending.
+
+## 2026-12-09T12:07:28-05:00
+- Model: GPT-6
+- Request: Fix the one-week scenario startup failures without rebuilding INET.
+- Completed: Replaced the stale local `src/omnetpp_dbg` with the current Debug executable; removed `src/omnetpp` and `src/omnetpp_dbg` from the Git index while preserving both local files.
+- Verification / pending: Under OMNeT++ 6.4.0 / INET 4.6.0, the current Debug executable passed one-second starts for all three boat-present configs; Harbour and Arctic one-week runs passed initialization and advanced beyond 8,000 s and 47,000 s respectively before an 8 s wall-time stop. `make -C src MODE=debug -n` reported no rebuild work; `git diff --check` passed. Full runs and Qtenv remain pending.
+
+## 2026-12-09T15:45:50-05:00
+- Model: GPT-6
+- Request: Represent the AntiSubmarine obstruction as a submarine halfway between the documented sea surface and seabed, using a different shape only in that scenario, while retaining its movement and noise.
+- Completed: Added an AntiSubmarine-specific copy of the one-week route with all z coordinates set to −50 m; configured the boat-present run to use it; assigned `misc/sensor2` and the Submarine label to that instance; documented the depth, route, and retained noise behavior.
+- Verification / pending: Trace transformation and configuration reviewed; simulation construction, metric checks, and Qtenv visual inspection remain pending.
+
+## 2026-12-09T15:51:26-05:00
+- Model: GPT-6
+- Request: Record final validation for the AntiSubmarine submarine obstruction configuration.
+- Completed: Corrected the scenario-local route path after the first startup check exposed an overly deep relative path; retained the specific trace override.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 `AntiSubmarineBoatPresent`, run 0, Cmdenv to 1 s initialized and completed with obstruction mobility and noise sources. Verified all 91 custom waypoints preserve source time/x/y and use z = −50 m; `git diff --check` passed. Qtenv initialized and loaded the INET image directories; visual inspection remains pending because the bounded launch was terminated by timeout. No analytics correctness claim is made from the 1 s smoke run.
+
+## 2026-12-09T17:02:36-05:00
+- Model: GPT-6
+- Request: Run the three seven-day boat-present configurations with Cmdenv and place outputs in their `results/one-week-cmdenv` folders; Arctic configuration confirmed as `ArcticSurveillanceBoatPresent`.
+- Completed: Ran `AntiSubmarineBoatPresent`, `ArcticSurveillanceBoatPresent`, and `HarbourFerryOneWeekBoatPresent`, run 0, using `opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f <Scenario>/omnetpp.ini -c <Config> -r 0 --result-dir=<Scenario>/results/one-week-cmdenv'` with each console redirected to that folder's `cmdenv.log`. Consolidated each run's `.sca`, `.vec`, and `.vci` files beside its log and terminal CSV; retained additional or partial attempts in labeled subfolders. Git revision `49acb04`; existing worktree changes preserved.
+- Verification / pending: OMNeT++ 6.4.0, INET 4.6.0, WSL2 kernel 6.18.58.1. Run IDs: `ArcticSurveillanceBoatPresent-0-20261209-12:37:17-31461`, `AntiSubmarineBoatPresent-0-20261209-12:59:20-36226`, `HarbourFerryOneWeekBoatPresent-0-20261209-15:11:18-51340`; all have 7d stop limits, run 0, `num-rngs=2`, seeds 12345/12346, and `*.enableObstruction=true`. Logs show each reached t=604800s and ended normally: terminal host received 41357, 15712, and 65989 packets respectively. CSVs and recorder outputs are nonempty; CSV line counts are 123703, 15713, and 65990. `git diff --check` passed. No build/import or Qtenv run was needed for this Cmdenv request; full metric correctness analysis remains unverified.
+
+## 2026-12-09T17:03:08-05:00
+- Model: GPT-6
+- Request: Correct the preceding run record to include fully expanded commands.
+- Completed: Exact invocations were `opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f AntiSubmarine/omnetpp.ini -c AntiSubmarineBoatPresent -r 0 --result-dir=AntiSubmarine/results/one-week-cmdenv > AntiSubmarine/results/one-week-cmdenv/cmdenv.log 2>&1'`, `opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f ArcticSurveillance/omnetpp.ini -c ArcticSurveillanceBoatPresent -r 0 --result-dir=ArcticSurveillance/results/one-week-cmdenv > ArcticSurveillance/results/one-week-cmdenv/cmdenv.log 2>&1'`, and `opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f HarbourProtection/omnetpp.ini -c HarbourFerryOneWeekBoatPresent -r 0 --result-dir=HarbourProtection/results/one-week-cmdenv > HarbourProtection/results/one-week-cmdenv/cmdenv.log 2>&1'`.
+- Verification / pending: These commands match the configurations, run IDs, output folders, and normal seven-day stops recorded above.
+
+## 2026-12-09T18:27:13-05:00
+- Model: GPT-6
+- Request: Produce reproducible packet, drop, and detection counts for the three seven-day boat-present Cmdenv runs.
+- Completed: Pattern-parsed validated AntiSubmarine and HarbourProtection scalar/CSV outputs. The original Arctic scalar file failed `opp_scavetool` parsing and its run ID differed from the matching vector/log, so reran `ArcticSurveillanceBoatPresent`, run 0, with the configured seeds 12345/12346 into `simulations/ArcticSurveillance/results/one-week-cmdenv/clean-reproduction-20261209/`; retained its `.sca`, `.vec`, `.vci`, and terminal CSV, preserving the original files.
+- Verification / pending: AntiSubmarine, HarbourProtection, and clean Arctic results passed `opp_scavetool query -s -p`; the clean Arctic scalar/vector run IDs match and its 41,357 terminal-report scalar equals its CSV row count. The clean rerun console log was redirected to `/dev/null`; false-positive labels are not recorded by these experiments.
+
+## 2026-12-09T22:34:04-05:00
+- Model: GPT-6
+- Request: Document Release builds for quicker runs, the INET feature-disable and rebuild commands, and matching IDE run executable paths with project-only pre-launch builds.
+- Completed: Updated `docs/RUNNING.md` with Release/Debug build guidance, INET rebuild steps, IDE run-configuration executable paths, project-only build guidance, and a Release Cmdenv example. Confirmed the INET feature state currently has `VoipStream` and `Z3GateSchedulingConfigurator` disabled and its top-level Makefile regenerates feature definitions and Makefile before building.
+- Verification / pending: Reviewed the project and INET Makefiles and IDE Release/Debug configurations; `git diff --check -- docs/RUNNING.md` passed. No build or simulation was run.
+
+## 2026-12-09T23:08:46-05:00
+- Model: GPT-6
+- Request: Review all repository documentation and make it readable, concise, accurate, and current.
+- Completed: Reworked `README.md`; clarified current behavior, run evidence, and superseded history in `docs/ACOUSTIC_BATTERY_NETWORK.md`, `docs/ANTISUBMARINE_SCENARIO.md`, `docs/ARCTIC_SURVEILLANCE_SCENARIO.md`, `docs/BOAT_DETECTION_VERIFICATION.md`, and `docs/SHARED_BOAT_DETECTION.md`; updated Release/Debug and INET rebuild guidance in `docs/RUNNING.md`. Reviewed `docs/MODEL_CONVENTIONS.md`, `docs/SCENARIO_DOCUMENTATION_TEMPLATE.md`, and `docs/VERIFICATION.md`; left their concise project rules intact.
+- Verification / pending: Cross-checked current configuration and source details for detection cadence, four-band noise, route overrides, build outputs, and simulation stop times. `git diff --check -- README.md docs` passed. No build or simulation was run; direct Qtenv visual inspection remains pending as recorded in the scenario docs.
+
+## 2026-12-09T23:26:54-05:00
+- Model: GPT-6
+- Request: Remove historical, unused, and superseded documentation.
+- Completed: Removed superseded prototype details and dated historical verification sections from `docs/ACOUSTIC_BATTERY_NETWORK.md`, `docs/ANTISUBMARINE_SCENARIO.md`, `docs/ARCTIC_SURVEILLANCE_SCENARIO.md`, and `docs/BOAT_DETECTION_VERIFICATION.md`; kept current model descriptions and latest full-duration results.
+- Verification / pending: Searched all Markdown files for historical, superseded, removed, legacy, and archive references; no such references remain outside this append-only log. `git diff --check -- README.md docs` passed. No build or simulation was run.

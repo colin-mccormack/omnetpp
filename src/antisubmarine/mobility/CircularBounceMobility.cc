@@ -73,6 +73,12 @@ class CircularBounceMobility : public inet::MovingMobilityBase
     void initialize(int stage) override
     {
         inet::MovingMobilityBase::initialize(stage);
+        if (stage == inet::INITSTAGE_SINGLE_MOBILITY) {
+            const double distanceFromCenter = std::hypot(lastPosition.x - centerX, lastPosition.y - centerY);
+            if (distanceFromCenter > radius + 1e-6)
+                throw omnetpp::cRuntimeError("initial mobility position must be within the circular boundary");
+            return;
+        }
         if (stage != inet::INITSTAGE_LOCAL)
             return;
 

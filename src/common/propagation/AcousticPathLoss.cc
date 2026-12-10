@@ -25,12 +25,24 @@ void AcousticPathLoss::initialize(int stage)
         effectiveFrequencyHz = par("effectiveFrequency").doubleValue();
         fluctuationStdDevDb = par("fluctuationStdDev").doubleValue();
         fluctuationCorrelationTimeSec = par("fluctuationCorrelationTime").doubleValue();
+        fluctuationPositionResolutionMeters = par("fluctuationPositionResolution").doubleValue();
         lowFrequencyFluctuationFrequencyHz = par("lowFrequencyFluctuationFrequency").doubleValue();
         lowFrequencyFluctuationStdDevDb = par("lowFrequencyFluctuationStdDev").doubleValue();
         lowFrequencyFluctuationCorrelationTimeSec = par("lowFrequencyFluctuationCorrelationTime").doubleValue();
 
-        if ((!std::isfinite(spreadingFactor) || spreadingFactor <= 0) || (!std::isfinite(effectiveFrequencyHz) || effectiveFrequencyHz <= 0) || (!std::isfinite(fluctuationStdDevDb) || fluctuationStdDevDb < 0) || (!std::isfinite(fluctuationCorrelationTimeSec) || fluctuationCorrelationTimeSec <= 0) || (!std::isfinite(lowFrequencyFluctuationFrequencyHz) || lowFrequencyFluctuationFrequencyHz < 0) || (!std::isfinite(lowFrequencyFluctuationStdDevDb) || lowFrequencyFluctuationStdDevDb < 0) || (!std::isfinite(lowFrequencyFluctuationCorrelationTimeSec) || lowFrequencyFluctuationCorrelationTimeSec < 0) || (lowFrequencyFluctuationStdDevDb > 0 && lowFrequencyFluctuationCorrelationTimeSec <= 0))
-            throw omnetpp::cRuntimeError("AcousticPathLoss requires positive finite spreadingFactor, effectiveFrequency, and fluctuationCorrelationTime; nonnegative finite fluctuation standard deviations and frequency cutoff; and a positive low-frequency correlation time when low-frequency variation is enabled");
+        if (!std::isfinite(spreadingFactor) || spreadingFactor <= 0 ||
+                !std::isfinite(effectiveFrequencyHz) || effectiveFrequencyHz <= 0 ||
+                !std::isfinite(fluctuationStdDevDb) || fluctuationStdDevDb < 0 ||
+                !std::isfinite(fluctuationCorrelationTimeSec) || fluctuationCorrelationTimeSec <= 0 ||
+                !std::isfinite(fluctuationPositionResolutionMeters) || fluctuationPositionResolutionMeters < 0 ||
+                !std::isfinite(lowFrequencyFluctuationFrequencyHz) || lowFrequencyFluctuationFrequencyHz < 0 ||
+                !std::isfinite(lowFrequencyFluctuationStdDevDb) || lowFrequencyFluctuationStdDevDb < 0 ||
+                !std::isfinite(lowFrequencyFluctuationCorrelationTimeSec) || lowFrequencyFluctuationCorrelationTimeSec < 0 ||
+                (lowFrequencyFluctuationStdDevDb > 0 && lowFrequencyFluctuationCorrelationTimeSec <= 0))
+            throw omnetpp::cRuntimeError(
+                    "AcousticPathLoss requires positive finite spreadingFactor, effectiveFrequency, and fluctuationCorrelationTime; "
+                    "nonnegative finite fluctuation standard deviations, position resolution, and frequency cutoff; "
+                    "and a positive low-frequency correlation time when low-frequency variation is enabled");
     }
 }
 
@@ -152,11 +164,15 @@ double AcousticPathLoss::computePathLoss(const inet::physicallayer::ITransmissio
     const inet::Coord& receiverPosition = arrival->getStartPosition();
     const inet::Hz transmittedCarrierFrequency = narrowbandAnalogModel->getCenterFrequency();
 
+    const auto keyCoordinate = [this](double coordinate) {
+        return fluctuationPositionResolutionMeters > 0 ?
+                std::round(coordinate / fluctuationPositionResolutionMeters) : coordinate;
+    };
     std::array<double, 3> firstEndpoint = {
-        transmitterPosition.x, transmitterPosition.y, transmitterPosition.z
+        keyCoordinate(transmitterPosition.x), keyCoordinate(transmitterPosition.y), keyCoordinate(transmitterPosition.z)
     };
     std::array<double, 3> secondEndpoint = {
-        receiverPosition.x, receiverPosition.y, receiverPosition.z
+        keyCoordinate(receiverPosition.x), keyCoordinate(receiverPosition.y), keyCoordinate(receiverPosition.z)
     };
 
     // Store the endpoints in coordinate order so both link directions share one fluctuation.

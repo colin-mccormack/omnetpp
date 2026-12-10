@@ -6,11 +6,49 @@ OMNeT++ environment and is not a validated execution path for this baseline.
 
 ## Build
 
-From the repository root, rebuild after changing C++, NED, or message files:
+Use **Release** for scenario runs when quicker execution is preferred. Use
+**Debug** when debugging model code. From the repository root, build only this
+project after changing its C++, NED, or message files:
 
 ```sh
-opp_env run inet-4.6.0 -c 'cd src && make MODE=debug -j2'
+opp_env shell omnetpp-latest
+cd workspace
+omnetpp
 ```
+
+When using the gui, right click on the project root and click Build Project. The generated project Makefile places the Release executable at
+`out/clang-release/src/omnetpp` and the Debug executable at
+`out/clang-debug/src/omnetpp_dbg`. Therefore, running **Project > Build Project**
+on this project while its active build configuration is **Release** updates
+`out/clang-release/src/omnetpp` when the build succeeds. Select only this
+project for the build; rebuilding INET is a separate operation.
+
+### Rebuilding INET
+
+Only do this when INET itself needs rebuilding. From the OMNeT++ workspace,
+switch to the sibling INET 4.6.0 directory and rebuild its Release library:
+
+```sh
+cd ../inet-4.6.0
+opp_featuretool disable VoipStream
+opp_featuretool disable Z3GateSchedulingConfigurator
+make MODE=release -j2
+```
+
+The two listed INET features are currently disabled in the local
+`inet-4.6.0/.oppfeaturestate`. INET's top-level `make` regenerates its feature
+definitions and Makefile before building.
+
+### IDE run configurations
+
+Keep each run configuration's executable consistent with its build
+configuration, and set its pre-launch build to rebuild this project only:
+the paths below are relative to the project root.
+
+| Build configuration | Executable |
+| --- | --- |
+| Release | `out/clang-release/src/omnetpp` |
+| Debug | `out/clang-debug/src/omnetpp_dbg` |
 
 ## Run in Cmdenv
 
@@ -20,7 +58,7 @@ The three scenario INIs are `AntiSubmarine/omnetpp.ini`,
 defines a `General` baseline and may define named variants. For example:
 
 ```sh
-opp_env run inet-4.6.0 -c 'cd simulations && ../src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f ArcticSurveillance/omnetpp.ini -c General -r 0 --result-dir=Results/ArcticSurveillance/General-Run0'
+opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-release/src/omnetpp -u Cmdenv -n .:../src:../../inet-4.6.0/src -f ArcticSurveillance/omnetpp.ini -c General -r 0 --result-dir=Results/ArcticSurveillance/General-Run0'
 ```
 
 Replace the INI path, configuration name, run number, and result directory for

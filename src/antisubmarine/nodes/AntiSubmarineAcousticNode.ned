@@ -21,9 +21,6 @@ module AntiSubmarineAcousticNode
         double statusReportInterval @unit(s) = default(0s);
         double fastReportInterval @unit(s) = default(0s);
         int fastPayloadBytes = default(180);
-        double linkRange @unit(m) = default(5km);
-        // Qtenv overlay uses the same configured nominal range as forwarding.
-        double communicationRange @unit(m) = default(5km);
         double bitrate @unit(bps) = default(1kbps);
         double alohaMaxBackoff @unit(s) = default(5s);
         double receiverPerStart = default(-1);
@@ -64,8 +61,6 @@ module AntiSubmarineAcousticNode
                 statusReportInterval = parent.statusReportInterval;
                 fastReportInterval = parent.fastReportInterval;
                 fastPayloadBytes = parent.fastPayloadBytes;
-                linkRange = parent.linkRange;
-                bitrate = parent.bitrate;
                 alohaMaxBackoff = parent.alohaMaxBackoff;
                 receiverPerStart = parent.receiverPerStart;
                 receiverPerEnd = parent.receiverPerEnd;

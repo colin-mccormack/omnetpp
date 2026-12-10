@@ -9,7 +9,6 @@ import inet.node.inet.StandardHost;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.visualizer.canvas.scene.SceneCanvasVisualizer;
 import common.objects.TargetObject;
-import common.visualization.CommunicationRangeVisualizer;
 
 network AntiSubmarineNetwork
 {
@@ -19,9 +18,10 @@ network AntiSubmarineNetwork
         bool enableObstruction = default(false);
     submodules:
         radioMedium: UnderwaterRadioMedium { @display("p=1000,1200;i=block/tunnel;t=Shared acoustic channel"); }
-        obstruction: TargetObject if enableObstruction;
+        obstruction: TargetObject if enableObstruction {
+            @display("i=misc/sensor2;t=Submarine");
+        }
         sceneVisualizer: SceneCanvasVisualizer { @display("p=2050,1250;i=block/app;is=vs;t=Scene projection"); }
-        communicationRangeVisualizer: CommunicationRangeVisualizer { @display("p=1950,1300;i=misc/sensor;is=vs;t=Communication ranges"); }
         mobile[mobileNodeCount]: AntiSubmarineAcousticNode {
             parameters:
                 role = "mobile";

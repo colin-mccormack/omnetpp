@@ -15,10 +15,10 @@ configuration are declared in
 [`simulations/ArcticSurveillance/omnetpp.ini`](../simulations/ArcticSurveillance/omnetpp.ini).
 Shared RNG settings are declared in
 [`simulations/omnetpp.ini`](../simulations/omnetpp.ini): two RNG streams with
-Mersenne Twister seeds 12345 and 12346. The configuration currently retains
-scalars and disables vectors. Its warm-up is 0 s and its stop time is 30 d. No
-multi-run repetition count has been specified; run 0 is the current documented
-invocation.
+Mersenne Twister seeds 12345 and 12346. `[General]` retains scalars, disables
+vectors, and sets a 30-day stop time. The boat-present and boat-absent
+configurations extend the radio profile and run for 7 days. Warm-up is 0 s. No
+multi-run repetition count is configured; the documented runs use run 0.
 
 ## Topology and behavior
 
@@ -52,13 +52,24 @@ receiver is at (0, 0, -100 m), so every trace point remains within about
 horizontal distance ranges are 10–16.5 km from n0, 30–36.5 km from n1, and
 100–106.5 km from n2. The boat-absent configuration disables the obstruction.
 
-Report intervals are 1, 2, and 3 hours; each source stops generating at 30 d.
+Report intervals are 1, 2, and 3 hours. The current INI stops all three
+sources at 7 days; `[General]` has a 30-day simulation limit, but the sources
+do not generate reports for the remaining time.
 All radios retain BPSK. Arctic uses an Arctic-only bandwidth-scaled scalar
-background-noise model. It treats the existing -61.87 dBm over 200 Hz as a
-flat noise-density reference, scales integrated noise power linearly with
-listening bandwidth, and preserves a 4 dB receiver threshold margin. This is
-an explicit approximation, not a measured ocean-noise spectrum. The receiver
+background-noise model. It treats the shared -61.87 dBm over 10 kHz as a
+flat noise-density reference and scales integrated noise power linearly with
+each radio's listening bandwidth.
+The passive detector applies the same bandwidth scaling to its reported
+background disturbance baseline: P_band = P_reference × B_listening /
+B_reference. With the current 10 kHz reference, the detector baselines are
+−67.10 dBm at 3 kHz, −74.88 dBm at 500 Hz, and −81.87 dBm at 100 Hz. These
+are steady background floors; the reading changes within a band only when
+packetless acoustic disturbance is received. This is an explicit
+approximation, not a measured ocean-noise spectrum. The receiver
 uses one radio per channel, all connected to its existing gateway app.
+The existing receiver sensitivity parameters are unchanged; under this shared
+noise reference they sit about 21 dB above the corresponding noise floors,
+not the former 4 dB margin.
 The named `ArcticSurveillanceRadioProfile`, inherited by the boat-present,
 boat-absent, and receiver-ramp variants, sets `pathLoss.spreadingFactor = 1`
 and applies a 10 dB standard deviation of correlated path-loss variation only
@@ -136,129 +147,13 @@ documented invocation uses run 0. The radio profile and fixed FDMA channel
 assignments are defined in the shared Arctic scenario config and apply to
 each named configuration.
 
-## Verification record
+## Latest full-duration run
 
-> The verification entries below describe earlier source positions (10, 100,
-> and 1000 km on positive x). They are historical evidence and do not validate
-> the revised -10, -30, and -100 km geometry or its detection outcomes.
-
-### Physical-scale map and revised source coordinates (2026-12-02)
-
-The sources now use n0=(-10 km, 0 m, -100 m), n1=(-30 km, 0 m, -100 m), and
-n2=(-100 km, 0 m, -100 m); the receiver remains at the origin horizontally.
-The terminal retains its existing stationary position (1.7 km, 0.6 km, 0 m).
-The Arctic position visualizer projects each module's mobility coordinate
-through INET `CanvasProjection`; the 0.015 view scale is 15 px/km, with a
-1700 px horizontal translation. The negative x positions produce the requested
-left-to-right order while the ferry route remains unchanged. They also move
-the sources to the opposite side of the receiver from the ferry route, so
-radio and passive-detection outcomes change. The distances are rough display
-and scenario estimates, not measured deployment locations.
-
-OMNeT++ 6.4.0 / INET 4.6.0 debug build passed. Boat-present and boat-absent
-Cmdenv run 0 samples each completed 3600 s with 0 s warm-up and RNG seeds
-12345 and 12346. Commands, run from `simulations`, were:
-
-```sh
-../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f ArcticSurveillance/omnetpp.ini -c ArcticSurveillanceBoatPresent -r 0 --sim-time-limit=3600s --result-dir=/tmp/arctic-coords-present
-../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f ArcticSurveillance/omnetpp.ini -c ArcticSurveillanceBoatAbsent -r 0 --sim-time-limit=3600s --result-dir=/tmp/arctic-coords-absent
-```
-
-The `.sca` mobility parameters confirm all three source xyz values. The
-terminal CSV contained 174 present-case rows (n0=52, n1=73, n2=49) and 188
-absent-case rows (n0=59, n1=67, n2=62), matching the terminal report counters.
-Both samples recorded zero positive detections; these are one-run diagnostics,
-not acceptance evidence or full-duration results. Qtenv loaded the network and
-assets without model initialization errors and was stopped after 15 s. Direct
-visual inspection of the rendered icon order remains pending.
-
-### 34-bit JANUS sensor payload and terminal detection
-
-After the payload change, a forced debug build succeeded with OMNeT++ 6.4.0
-and INET 4.6.0. Boat-present and boat-absent Cmdenv run 0 samples each ran
-3600 s with 0 s warm-up and inherited seeds 12345/12346. The present run
-delivered 160 reports (n0=53, n1=65, n2=42); 159 carried valid sensor samples.
-The absent run delivered 175 reports (n0=63, n1=61, n2=51); 173 carried valid
-sensor samples. Both production-threshold samples calculated zero positive
-detections because delivered readings were -61.9 dBm with 0 s signal-present
-duration. The normal threshold is 10 nW and minimum duration is 500 ms.
-
-A separate 120 s absent-case diagnostic used command-line-only terminal
-overrides of 100 pW and 0 s to exercise the positive branch: it received 2
-reports, 1 valid sensor sample, and calculated 1 positive detection. These
-overrides were not saved in the INI. This verifies decoding and threshold
-calculation, but does not claim a positive physical detection in the normal
-scenario. The diagnostic log showed the first valid JANUS sample as nodeId=0
-and data=46825472; the terminal decoded it to n0, -61.9 dBm, and 0 s.
-
-### Fixed FDMA channel assignment
-
-On 2026-11-30, the project was force-built with OMNeT++ 6.4.0 and INET 4.6.0,
-then `ArcticSurveillanceBoatPresent`, run 0, was sampled in Cmdenv for 3600 s
-with 0 s warm-up and the inherited seeds 12345/12346. All three source radios
-started their first packets at t=0 on separate channels. The effective `.sca`
-parameters show `radioMedium.listeningFilter=true` and matching source and
-gateway center frequencies of 25 kHz, 3 kHz, and 500 Hz. The terminal received
-160 reports: n0=53, n1=65, and n2=42. The receiver recorded 24 PHY-marked
-packets and 146 application PER drops. This confirms network construction,
-simultaneous channel operation, and report delivery for this short sample;
-it is one seed/run only and does not validate adjacent-channel rejection or
-real acoustic hardware behavior.
-
-The channel enforcement follows the installed INET 4.6.0 source inspected on
-2026-11-30: `RadioMedium.ned` documents `listeningFilter`,
-`RadioMedium.cc::isReceptionPossible()` applies the filter, and
-`NarrowbandReceiverBase::computeIsReceptionPossible()` requires matching
-center frequency and sufficient listening bandwidth. Source files are under
-`../inet-4.6.0/src/inet/physicallayer/wireless/common/medium/` and
-`../inet-4.6.0/src/inet/physicallayer/wireless/common/base/packetlevel/`.
-
-### Arctic frequency/link repair (historical profile)
-
-OMNeT++ 6.4.0 / INET 4.6.0 build passed. Arctic boat-absent and boat-present
-run 0 samples completed for 3600 s with seeds 12345/12346 and 0 s warm-up.
-Effective `.sca` parameters confirm BPSK and matching source/gateway bitrate,
-frequency, bandwidth, and thresholds for all three channels. With Arctic's
-cylindrical spreading profile, the absent sample delivered 198 reports to the
-terminal (n0=63, n1=84, n2=51); the present sample delivered 206 (n0=61,
-n1=91, n2=54), including 84 positive detections. Gateway PER drops were 134
-and 127; PHY error drops were zero. These samples exercise all three paths,
-but do not calibrate real-ocean performance. The other scenarios' path-loss
-factor and radio profiles are unchanged.
-
-### Arctic low-frequency PHY sample
-
-With the low-frequency fading profile, the debug build passed using OMNeT++
-6.4.0 and INET 4.6.0. Cmdenv run 0 samples used 3600 s, seeds 12345/12346,
-and 0 s warm-up. After the receiver signal-name repair, the boat-present sample
-delivered 157 reports to the terminal (n0=59, n1=60, n2=38), including 51
-positive detections. The receiver recorded 32 PHY-marked drops and 146
-application PER drops. The n2 radio's BPSK bit-error
-rate histogram had 98 upper-layer packets, mean 0.0391, and maximum 0.4125.
-The boat-absent sample delivered 175 reports (n0=63, n1=61, n2=51), with zero
-PHY-marked packets and 157 application PER drops. Zero in the absent sample is
-consistent with no received frame being marked erroneous in that realization;
-it does not mean the channel's failure modes are disabled.
-
-The low-frequency variation is a model assumption, not a measured Arctic
-fading distribution. The 10 dB standard deviation and 1800 s correlation time
-are used to produce intermittent n2 decoding in these deterministic sample
-runs. More runs and field calibration are pending. The custom fading applies
-only at or below 1 kHz in Arctic; shared higher-frequency settings and the
-AntiSubmarine/HarbourProtection INIs are unchanged. Qtenv inspection remains
-pending.
-
-AntiSubmarine and HarbourProtection boat-absent/present samples completed for
-600 s, run 0, same seeds and warm-up. Terminal packet counts were 49/30 for
-AntiSubmarine and 69/63 for HarbourProtection.
-
-The common obstruction modules and schedule trace were built with OMNeT++
-6.4.0 and INET 4.6.0. Boat-present runs for ArcticSurveillance, AntiSubmarine,
-and HarbourProtection each constructed and completed 120 s at run 0 with the
-shared seeds. ArcticSurveillance and AntiSubmarine ran at 120 s; Harbour ran
-through 33,000 s, exercising the common route playback. ArcticSurveillance
-recorded zero local detections in its short run; AntiSubmarine recorded 46
-positive windows at mobile n6; HarbourProtection recorded positive windows at
-batteries 0 and 1. These are short checks, not full-week results. The prior
-one-week results in the shared verification record predate the common-module
-move. Qtenv movement inspection remains pending.
+On 2026-12-09, `ArcticSurveillanceBoatPresent`, run 0, completed a seven-day
+Cmdenv run with seeds 12345 and 12346 and no warm-up. The terminal accepted
+41,357 reports. The clean reproduction, including scalar/vector output and
+terminal CSV, is in
+[`simulations/ArcticSurveillance/results/one-week-cmdenv/clean-reproduction-20261209/`](../simulations/ArcticSurveillance/results/one-week-cmdenv/clean-reproduction-20261209/).
+This is one configured run; it does not estimate run-to-run variation or
+validate the assumed radio profile against field measurements. The full run
+record is in `AIUSE.md` under 2026-12-09.

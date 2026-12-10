@@ -141,7 +141,16 @@ class PassiveAcousticDetector : public cSimpleModule, public cListener
 
         auto *noise = check_and_cast<inet::physicallayer::IsotropicScalarBackgroundNoise *>(
                 medium->getSubmodule("backgroundNoise"));
-        backgroundPowerW = noise->getPower().get();
+        cModule *radioModule = node->getSubmodule("radio");
+        const double listeningBandwidthHz = radioModule->par("bandwidth").doubleValue();
+        const double referenceBandwidthHz = noise->par("bandwidth").doubleValue();
+        if (!std::isfinite(listeningBandwidthHz) || listeningBandwidthHz <= 0 ||
+                !std::isfinite(referenceBandwidthHz) || referenceBandwidthHz <= 0)
+            throw cRuntimeError("passive detector requires positive finite listening and background reference bandwidths at %s",
+                    nodeId.c_str());
+        // Match BandScaledScalarBackgroundNoise::computeNoise(): background
+        // power is a flat spectral-density reference integrated over this radio's band.
+        backgroundPowerW = noise->getPower().get() * listeningBandwidthHz / referenceBandwidthHz;
         medium->subscribe(inet::physicallayer::IRadioMedium::signalArrivalStartedSignal, this);
         medium->subscribe(inet::physicallayer::IRadioMedium::signalArrivalEndedSignal, this);
 

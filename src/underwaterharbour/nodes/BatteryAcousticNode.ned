@@ -18,10 +18,6 @@ module BatteryAcousticNode
         int tdmaSlotCount = default(7);
         double batteryLifetime @unit(s) = default(30d);
         double statusReportInterval @unit(s) = default(1200s);
-        // Qtenv guide only; detections use locally measured received power.
-        double sensingRadius @unit(m) = default(1km);
-        // Qtenv communication-range overlay only; does not limit radio reception.
-        double communicationRange @unit(m) = default(1km);
         double noiseSampleInterval @unit(s) = default(1s);
         double alertInterval @unit(s) = default(30s);
         double detectionThresholdPower @unit(W) = default(65nW);

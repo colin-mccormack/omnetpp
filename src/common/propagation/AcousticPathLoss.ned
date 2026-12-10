@@ -12,6 +12,8 @@ module AcousticPathLoss extends Module like IPathLoss
         // Stationary standard deviation and exponential correlation time of transmission-loss variation.
         double fluctuationStdDev @unit(dB) = default(0dB);
         double fluctuationCorrelationTime @unit(s) = default(1s);
+        // Endpoint cell width used to keep fading state stable as a radio moves.
+        double fluctuationPositionResolution @unit(m) = default(0m);
         double lowFrequencyFluctuationFrequency @unit(Hz) = default(0Hz);
         double lowFrequencyFluctuationStdDev @unit(dB) = default(0dB);
         double lowFrequencyFluctuationCorrelationTime @unit(s) = default(0s);
