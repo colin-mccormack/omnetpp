@@ -1,8 +1,9 @@
 # Running the scenarios
 
-The supported local baseline is OMNeT++ 6.4.0 with INET 4.6.0 under WSL. Keep
-the project on the WSL Linux filesystem. The Dockerfile pins a different
-OMNeT++ environment and is not a validated execution path for this baseline.
+The local baseline is OMNeT++ 6.4.0 with INET 4.6.0 under WSL. Keep the project
+on the WSL Linux filesystem for IDE and Qtenv use. The Dockerfile provides a
+separate Cmdenv-only setup with the same versions; see [Docker Cmdenv
+instructions](DOCKER.md).
 
 ## Build
 

@@ -23,5 +23,5 @@ RUN git clone --depth 1 --branch v4.6.0 https://github.com/inet-framework/inet.g
 
 WORKDIR /workspace/omnetpp
 
-# scripts/run-docker.sh mounts the live project here and builds it at runtime,
-# so new source, NED, and INI files do not require an image rebuild.
+# scripts/run-docker.sh mounts the project read-only and builds a scratch copy
+# at runtime, so source, NED, and INI changes do not require an image rebuild.

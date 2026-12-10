@@ -53,10 +53,10 @@ repository at `~/default_workspace/workspace/omnetpp`. Treat this as the
 working version for all version-sensitive claims and implementation choices
 unless the user explicitly changes it.
 
-`Dockerfile` still pins `omnetpp/omnetpp-gui:u18.04-5.5.1`; it is not an
-equivalent execution environment. Do not use it for builds, runs, benchmarks,
-or GUI validation of this 6.4.0 project until the user approves an explicit
-container-version and GUI-integration plan.
+`Dockerfile` builds the OMNeT++ 6.4.0 Core release on Ubuntu 24.04 with Qtenv
+and OpenSceneGraph disabled, then builds INET 4.6.0. This is the approved
+container plan for Cmdenv runs only. Do not use the container for Qtenv or IDE
+validation; those remain in the local WSL environment.
 
 For every version-sensitive claim or API/configuration choice:
 

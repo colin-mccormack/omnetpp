@@ -1,10 +1,11 @@
 # Acoustic network simulation
 
 This repository contains three OMNeT++ scenarios: HarbourProtection,
-AntiSubmarine, and ArcticSurveillance. The supported environment is OMNeT++
-6.4.0 with INET 4.6.0 under WSL. Keep the checkout on the WSL Linux
-filesystem. The Dockerfile uses an older OMNeT++ release and is not a supported
-build or run environment for this project.
+AntiSubmarine, and ArcticSurveillance. The local WSL baseline is OMNeT++
+6.4.0 with INET 4.6.0. The Dockerfile builds the same versions as a
+Cmdenv-only environment; it does not include Qtenv or the IDE. See
+[Docker Cmdenv instructions](docs/DOCKER.md) for image build and run commands.
+Keep the checkout on the WSL Linux filesystem for local IDE and Qtenv work.
 
 Project author: Colin McCormack, Carleton University.
 

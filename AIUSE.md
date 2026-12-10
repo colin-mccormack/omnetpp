@@ -1704,3 +1704,15 @@ completed work, and verification or remaining validation.
 - Request: Remove historical, unused, and superseded documentation.
 - Completed: Removed superseded prototype details and dated historical verification sections from `docs/ACOUSTIC_BATTERY_NETWORK.md`, `docs/ANTISUBMARINE_SCENARIO.md`, `docs/ARCTIC_SURVEILLANCE_SCENARIO.md`, and `docs/BOAT_DETECTION_VERIFICATION.md`; kept current model descriptions and latest full-duration results.
 - Verification / pending: Searched all Markdown files for historical, superseded, removed, legacy, and archive references; no such references remain outside this append-only log. `git diff --check -- README.md docs` passed. No build or simulation was run.
+
+## 2026-12-10T00:37:54-05:00
+- Model: GPT-6
+- Request: Make the Docker setup suitable for Cmdenv and document clear Docker test commands.
+- Completed: Confirmed the Dockerfile pins OMNeT++ 6.4.0 Core and INET 4.6.0; updated its runner comment, hardened `scripts/run-docker.sh` to require explicit run arguments, avoid overwriting outputs, mount sources read-only, and build in container scratch space; updated `AGENTS.md`, `README.md`, and `docs/RUNNING.md`; added `docs/DOCKER.md` with a smoke test and the three seven-day commands.
+- Verification / pending: Official OMNeT++ 6.4.0 archive digest and installer flags checked; `bash -n`, the runner's argument/Docker-availability checks, scratch-copy filtering, and `git diff --check` passed. Docker build and Cmdenv-in-container run remain pending because this environment has no Docker CLI or engine.
+
+## 2026-12-10T00:38:47-05:00
+- Model: GPT-6
+- Request: Make the scratch-build output executable name explicit for Docker Cmdenv runs.
+- Completed: Added `-o omnetpp` to the Docker runner's `opp_makemake` command so the scratch build produces the executable invoked by the runner.
+- Verification / pending: The runner syntax will be rechecked; Docker image build and in-container execution remain pending because Docker is unavailable here.
