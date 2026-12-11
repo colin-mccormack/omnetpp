@@ -60,13 +60,3 @@ opp_env shell omnetpp
 cd ~/default_workspace/workspace/inet-4.6.0
 make MODE=<REPLACE WITH release OR debug> -j2
 ```
-
-For run-configuration setup, INET rebuild instructions, and Cmdenv/Qtenv
-commands, see [Running the scenarios](docs/RUNNING.md). Use the scenario
-configuration documented in the matching page:
-
-- [HarbourProtection](docs/ACOUSTIC_BATTERY_NETWORK.md)
-- [AntiSubmarine](docs/ANTISUBMARINE_SCENARIO.md)
-- [ArcticSurveillance](docs/ARCTIC_SURVEILLANCE_SCENARIO.md)
-
-Scenario output belongs under `simulations/[SIMULATION NAME]/results/`.
