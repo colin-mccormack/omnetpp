@@ -11,12 +11,15 @@ Keep the checkout on the WSL Linux filesystem for local IDE and Qtenv work.
 Project author: Colin McCormack, Carleton University.
 Contact: [LinkedIn](https://www.linkedin.com/in/colin-mccormack-1a4a54229/)
 
-## Project Details
-Please contact me directly for access to the full report overview. The report details decisions made on environmental represetnations and explains the entire project in detail. The report also includes summaries of results produced by the project.
+## Project Report
+Please contact me directly for access to the full report. The report explains specific details on the environments represented in this project and the communication model as a whole. The report also includes summaries of results produced by the project.
+
+## Customization and Future Work
+For building a new scenario using the underwater acoustic model used by this project, customize an `omnetpp.ini` file with values specific to the scenario. Examples of values that can be customized include frequency, source power, message type, message interval, node positions, and many more. See `simulations/[SIMULATION NAME]/omnetpp.ini` for more details. 
 
 ## Simuation Environment
 
-This project is designed for the WSL OMNeT++ environment. 
+This project is designed for the WSL OMNeT++ GUI environment. 
 
 ### Prerequisities
 
