@@ -40,6 +40,10 @@ simulations/Results/
 *.out
 *.qtenv
 
+# Explicitly keep the new data tree, including simulation result files
+!data/
+!data/**
+
 # Analysis and local tooling artifacts
 __pycache__/
 *.py[cod]
