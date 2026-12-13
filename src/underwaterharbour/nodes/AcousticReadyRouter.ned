@@ -24,6 +24,7 @@ module AcousticReadyRouter extends Router
         // Router inherits mobility from INET NodeBase; configure that instance.
         mobility.typename = "StationaryMobility";
         mobility.initFromDisplayString = false;
+        mobility.updateFromDisplayString = false;
         // Acoustic coordinates remain physical; AcousticGatewayApp owns the Qtenv projection.
         mobility.updateDisplayString = false;
         mobility.initialX = acousticX;

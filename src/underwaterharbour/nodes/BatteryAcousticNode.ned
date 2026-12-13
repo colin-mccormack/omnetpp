@@ -33,6 +33,7 @@ module BatteryAcousticNode
         mobility: StationaryMobility {
             parameters:
                 initFromDisplayString = false;
+                updateFromDisplayString = false;
                 // INET mobility owns the physical 3D position; the app only projects x/y for Qtenv.
                 updateDisplayString = false;
                 initialX = parent.x;
@@ -55,6 +56,7 @@ module BatteryAcousticNode
         detector: PassiveAcousticDetector {
             parameters:
                 nodeId = parent.nodeId;
+                aggregatePositiveSamples = true;
                 sampleInterval = parent.noiseSampleInterval;
                 alertInterval = parent.alertInterval;
                 detectionThresholdPower = parent.detectionThresholdPower;

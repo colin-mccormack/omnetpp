@@ -28,6 +28,7 @@ network HarbourProtectionNetwork
                 // INET mobility writes this fixed physical position to the Qtenv display.
                 mobility.typename = "StationaryMobility";
                 mobility.initFromDisplayString = false;
+                mobility.updateFromDisplayString = false;
                 @display("p=1700,600;i=device/server");
         }
         configurator: Ipv4NetworkConfigurator { @display("p=1950,1150;i=block/cogwheel;is=vs;t="); }

@@ -14,6 +14,7 @@ simple AntiSubmarineApp
         double statusReportInterval @unit(s) = default(0s);
         double fastReportInterval @unit(s) = default(0s);
         int fastPayloadBytes = default(180);
+        bool packetTrace = default(false);
         double receiverPerStart = default(-1);
         double receiverPerEnd = default(-1);
         double receiverPerStartTime @unit(s) = default(-1s);

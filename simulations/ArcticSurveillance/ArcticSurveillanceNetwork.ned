@@ -37,6 +37,7 @@ network ArcticSurveillanceNetwork
                 hasUdp = true;
                 mobility.typename = "StationaryMobility";
                 mobility.initFromDisplayString = false;
+                mobility.updateFromDisplayString = false;
                 mobility.initialX = 1700m;
                 mobility.initialY = 600m;
                 mobility.initialZ = 0m;

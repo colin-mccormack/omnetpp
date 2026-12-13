@@ -20,6 +20,7 @@ module AntiSubmarineReceiver extends StandardHost
         double receiverPerEndTime @unit(s) = default(-1s);
         mobility.typename = "StationaryMobility";
         mobility.initFromDisplayString = false;
+        mobility.updateFromDisplayString = false;
         mobility.updateDisplayString = false;
         mobility.initialX = x;
         mobility.initialY = y;

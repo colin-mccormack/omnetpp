@@ -10,6 +10,7 @@
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadio.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IRadioMedium.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IReception.h"
+#include "inet/physicallayer/wireless/common/contract/packetlevel/INarrowbandSignalAnalogModel.h"
 #include "inet/physicallayer/wireless/common/contract/packetlevel/IScalarSignalAnalogModel.h"
 
 using namespace omnetpp;
@@ -38,6 +39,12 @@ class PassiveAcousticDetector : public cSimpleModule, public cListener
     double alertInterval = 0;
     double detectionThresholdW = 0;
     double minimumSignalPresentSeconds = 0;
+    bool aggregatePositiveSamples = false;
+    bool matchPacketlessSignalsToRadioBand = false;
+    double receiverCenterFrequencyHz = 0;
+    double receiverBandwidthHz = 0;
+    int positiveSamplesInWindow = 0;
+    double positiveSampleTimeSum = 0;
     simtime_t sampleStart;
     simtime_t lastPowerUpdate;
     simtime_t nextAlertTime;
@@ -80,17 +87,37 @@ class PassiveAcousticDetector : public cSimpleModule, public cListener
         if (analog == nullptr)
             return;
 
+        const double powerW = analog->getPower().get();
+        double measuredPowerW = powerW;
+        if (matchPacketlessSignalsToRadioBand) {
+            const auto *narrowband = dynamic_cast<const inet::physicallayer::INarrowbandSignalAnalogModel *>(
+                    reception->getAnalogModel());
+            measuredPowerW = 0;
+            if (narrowband != nullptr) {
+                const double signalCenterFrequencyHz = narrowband->getCenterFrequency().get();
+                const double signalBandwidthHz = narrowband->getBandwidth().get();
+                if (!std::isfinite(signalCenterFrequencyHz) || !std::isfinite(signalBandwidthHz) || signalBandwidthHz <= 0)
+                    throw cRuntimeError("passive detector received an invalid narrowband signal at %s", nodeId.c_str());
+                const double overlapHz = std::max(0.0,
+                        std::min(receiverCenterFrequencyHz + receiverBandwidthHz / 2,
+                                signalCenterFrequencyHz + signalBandwidthHz / 2) -
+                        std::max(receiverCenterFrequencyHz - receiverBandwidthHz / 2,
+                                signalCenterFrequencyHz - signalBandwidthHz / 2));
+                // The model uses flat power spectral density across each signal band.
+                measuredPowerW = powerW * overlapHz / signalBandwidthHz;
+            }
+        }
+
         integrateTo(simTime());
         const int id = reception->getTransmission()->getId();
         const bool packetless = reception->getTransmission()->getPacket() == nullptr;
         auto found = activeReceptions.find(id);
         if (signal == inet::physicallayer::IRadioMedium::signalArrivalStartedSignal) {
             if (found == activeReceptions.end()) {
-                const double powerW = analog->getPower().get();
-                activeReceptions.emplace(id, ActiveReception{powerW, packetless});
-                activePowerW += powerW;
+                activeReceptions.emplace(id, ActiveReception{measuredPowerW, packetless});
+                activePowerW += measuredPowerW;
                 if (packetless)
-                    activeNoiseW += powerW;
+                    activeNoiseW += measuredPowerW;
             }
         }
         else if (found != activeReceptions.end()) {
@@ -130,6 +157,8 @@ class PassiveAcousticDetector : public cSimpleModule, public cListener
             nodeId = node->getFullName();
         sampleInterval = par("sampleInterval").doubleValue();
         alertInterval = par("alertInterval").doubleValue();
+        aggregatePositiveSamples = par("aggregatePositiveSamples").boolValue();
+        matchPacketlessSignalsToRadioBand = par("matchPacketlessSignalsToRadioBand").boolValue();
         detectionThresholdW = par("detectionThresholdPower").doubleValue();
         minimumSignalPresentSeconds = par("minimumSignalPresentTime").doubleValue();
         if (!std::isfinite(sampleInterval) || sampleInterval <= 0 ||
@@ -142,6 +171,14 @@ class PassiveAcousticDetector : public cSimpleModule, public cListener
         auto *noise = check_and_cast<inet::physicallayer::IsotropicScalarBackgroundNoise *>(
                 medium->getSubmodule("backgroundNoise"));
         cModule *radioModule = node->getSubmodule("radio");
+        if (matchPacketlessSignalsToRadioBand) {
+            receiverCenterFrequencyHz = radioModule->par("centerFrequency").doubleValue();
+            receiverBandwidthHz = radioModule->par("bandwidth").doubleValue();
+            if (!std::isfinite(receiverCenterFrequencyHz) || receiverCenterFrequencyHz <= 0 ||
+                    !std::isfinite(receiverBandwidthHz) || receiverBandwidthHz <= 0)
+                throw cRuntimeError("passive detector requires positive finite radio center frequency and bandwidth at %s",
+                        nodeId.c_str());
+        }
         const double listeningBandwidthHz = radioModule->par("bandwidth").doubleValue();
         const double referenceBandwidthHz = noise->par("bandwidth").doubleValue();
         if (!std::isfinite(listeningBandwidthHz) || listeningBandwidthHz <= 0 ||
@@ -151,6 +188,10 @@ class PassiveAcousticDetector : public cSimpleModule, public cListener
         // Match BandScaledScalarBackgroundNoise::computeNoise(): background
         // power is a flat spectral-density reference integrated over this radio's band.
         backgroundPowerW = noise->getPower().get() * listeningBandwidthHz / referenceBandwidthHz;
+        if (matchPacketlessSignalsToRadioBand)
+            EV_INFO << "PASSIVE_DETECTOR_BAND_MATCH node=" << nodeId
+                    << " centerFrequencyHz=" << receiverCenterFrequencyHz
+                    << " bandwidthHz=" << receiverBandwidthHz << '\n';
         medium->subscribe(inet::physicallayer::IRadioMedium::signalArrivalStartedSignal, this);
         medium->subscribe(inet::physicallayer::IRadioMedium::signalArrivalEndedSignal, this);
 
@@ -187,6 +228,10 @@ class PassiveAcousticDetector : public cSimpleModule, public cListener
         emit(detectedSignal, detected ? 1L : 0L);
         if (detected)
             emit(detectionsSignal, 1L);
+        if (aggregatePositiveSamples && detected) {
+            ++positiveSamplesInWindow;
+            positiveSampleTimeSum += simTime().dbl();
+        }
         if (detected != previousDetected) {
             EV_INFO << "LOCAL_BOAT_DETECTION state=" << (detected ? "START" : "CLEAR")
                     << " node=" << nodeId << " time=" << simTime()
@@ -195,12 +240,16 @@ class PassiveAcousticDetector : public cSimpleModule, public cListener
             previousDetected = detected;
         }
         if (simTime() >= nextAlertTime) {
-            auto *result = new AcousticDetection(detected ? "passiveBoatDetection" : "passiveBoatCheck");
-            result->detected = detected;
+            const bool alertDetected = aggregatePositiveSamples ? positiveSamplesInWindow > 0 : detected;
+            auto *result = new AcousticDetection(alertDetected ? "passiveBoatDetection" : "passiveBoatCheck");
+            result->detected = alertDetected;
             result->receivedPowerDbm = disturbanceDbm;
             result->signalPresentSeconds = signalPresentSeconds;
-            result->detectionTime = simTime();
+            result->detectionTime = aggregatePositiveSamples && positiveSamplesInWindow > 0
+                    ? SimTime(positiveSampleTimeSum / positiveSamplesInWindow) : simTime();
             send(result, "detectionOut");
+            positiveSamplesInWindow = 0;
+            positiveSampleTimeSum = 0;
             nextAlertTime += alertInterval;
         }
 

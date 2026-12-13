@@ -13,6 +13,7 @@ module ScheduledFerryNoiseSource extends NoiseSource
         double y @unit(m) = default(0m);
         double z @unit(m) = default(0m);
         mobility.initFromDisplayString = false;
+        mobility.updateFromDisplayString = false;
         mobility.updateDisplayString = false;
         mobility.initialX = x;
         mobility.initialY = y;

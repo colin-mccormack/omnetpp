@@ -22,6 +22,7 @@ module ArcticSurveillanceReceiver extends StandardHost
         int terminalPort = default(5000);
         mobility.typename = "StationaryMobility";
         mobility.initFromDisplayString = false;
+        mobility.updateFromDisplayString = false;
         mobility.updateDisplayString = false;
         mobility.initialX = x;
         mobility.initialY = y;

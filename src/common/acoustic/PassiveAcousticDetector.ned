@@ -7,8 +7,10 @@ simple PassiveAcousticDetector
         string nodeId = default("");
         double sampleInterval @unit(s) = default(1s);
         double alertInterval @unit(s) = default(30s);
+        bool aggregatePositiveSamples = default(false);
         double detectionThresholdPower @unit(W) = default(10nW);
         double minimumSignalPresentTime @unit(s) = default(500ms);
+        bool matchPacketlessSignalsToRadioBand = default(false);
         @display("i=block/sensor;t=Passive acoustic detector");
         @signal[acousticNoiseSamples](type=long);
         @statistic[acousticNoiseSamples](title="passive acoustic noise samples"; unit=samples; source=acousticNoiseSamples; record=count);

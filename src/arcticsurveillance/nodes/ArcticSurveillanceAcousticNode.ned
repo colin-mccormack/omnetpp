@@ -28,6 +28,7 @@ module ArcticSurveillanceAcousticNode
         mobility: StationaryMobility {
             parameters:
                 initFromDisplayString = false;
+                updateFromDisplayString = false;
                 updateDisplayString = false;
                 initialX = parent.x;
                 initialY = parent.y;

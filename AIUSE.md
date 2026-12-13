@@ -1718,3 +1718,123 @@ completed work, and verification or remaining validation.
 - Request: Make the scratch-build output executable name explicit for Docker Cmdenv runs.
 - Completed: Added `-o omnetpp` to the Docker runner's `opp_makemake` command so the scratch build produces the executable invoked by the runner.
 - Verification / pending: The runner syntax will be rechecked; Docker image build and in-container execution remain pending because Docker is unavailable here.
+
+## 2026-12-11T01:03:04-05:00
+- Model: GPT-6
+- Request: Ensure Harbour ferry detections are reported when they start and clear, and check that boat-absent and AntiSubmarine behavior remain valid.
+- Completed: Added opt-in `reportDetectionStateChanges` to the passive detector and battery node; enabled it only in HarbourProtection. Detection transitions now report immediately and restart the existing 30-second check interval. AntiSubmarine keeps the default false setting.
+- Verification / pending: Built with OMNeT++ 6.4.0 / INET 4.6.0 Debug. Harbour boat-present run 0, seedset 0 (12345/12346), 2200 s: 2,584 positive one-second detector samples across all seven nodes; terminal CSV had 18 YES and 205 NO alert rows among 223 alerts (230 total rows including 7 status rows). Matching Harbour boat-absent run recorded zero positive samples at all seven nodes and zero terminal YES rows. AntiSubmarine boat-present run 0, same seedset, 1100 s: detector positive count remained 329 before/after, all at mobile[6]. `git diff --check` passed. Qtenv execution and a full seven-day rerun remain pending.
+
+## 2026-12-11T01:11:29-05:00
+- Model: GPT-6
+- Request: Finish the Harbour Qtenv detection visibility change and recheck short present/absent runs plus AntiSubmarine.
+- Completed: Updated `BatteryAcousticApp` to include its current acoustic detection state in the Qtenv battery label; detector state-change messages update the label immediately in HarbourProtection.
+- Verification / pending: Rebuilt OMNeT++ 6.4.0 / INET 4.6.0 Debug. Final Harbour present run `HarbourFerryOneWeekBoatPresent-0-20261211-01:09:59-270821`, run 0, seedset 0, 2200 s: 2,584 positive samples across all seven detectors; 18 YES and 205 NO among 223 terminal alerts. Final absent run `HarbourFerryOneWeekBoatAbsent-0-20261211-01:10:21-271105`, same stop/seeds: zero positive samples and zero terminal YES. Final AntiSubmarine run `AntiSubmarineBoatPresent-0-20261211-01:10:42-271390`, 1100 s: 329 local positive samples at mobile[6], matching its pre-change count. A same-duration Harbour periodic-only control also delivered 18 YES rows, so this short comparison does not establish an aggregate-count increase; state transitions now report promptly and the GUI label reflects local state. `git diff --check` passed. Qtenv and a full seven-day rerun remain pending.
+
+## 2026-12-11T02:04:31-05:00
+- Model: GPT-6
+- Request: Revert the ineffective Harbour report-timing and Qtenv-label change, then quantify Harbour detection-threshold behavior with short runs.
+- Completed: Reverted the prior changes to `simulations/HarbourProtection/omnetpp.ini`, `src/common/acoustic/PassiveAcousticDetector.cc`, `src/common/acoustic/PassiveAcousticDetector.ned`, `src/underwaterharbour/nodes/BatteryAcousticNode.ned`, and `src/underwaterharbour/acoustic/AcousticModules.cc`. Added this correction record.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Debug rebuild passed. Run 0, seedset 0 (seeds 12345/12346), Harbour boat-present 2200 s Cmdenv probes: 10 nW yielded 2,524 local positive samples and 18 terminal YES alerts; 5 nW yielded 3,811 and 38; 3 nW yielded 5,154 and 55; 1 nW yielded 9,451 and 118. Matching 1 nW boat-absent run yielded zero local positives and zero terminal YES alerts. Outputs are in `/tmp/harbour-undo-base10`, `/tmp/harbour-test5`, `/tmp/harbour-test3`, `/tmp/harbour-test1`, and `/tmp/harbour-absent1`. `git diff --check` passed. Threshold selection remains pending; matched Qtenv verification and a full-week rerun remain pending.
+
+## 2026-12-11T02:36:52-05:00
+- Model: GPT-6
+- Request: Explicitly permit everything in the new `data/` folder in Git.
+- Completed: Added recursive `.gitignore` exceptions for `data/`; appended this change log entry.
+- Verification / pending: `git check-ignore -v` confirms the `.sca` and CSV sample files match the allow rule; `git status --short --untracked-files=all` lists the data files as untracked and available to add. `git diff --check` pending.
+
+## 2026-12-11T02:44:21-05:00
+- Model: GPT-6
+- Request: Check whether a small Harbour-only detector code change is warranted given the GUI/Cmdenv and AntiSubmarine results.
+- Completed: Rebuilt the Release executable and ran matched 2,200-second Harbour boat-present and boat-absent Cmdenv controls; no model or configuration source changed.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Release build passed. Present run 0, seedset 0 (12345/12346) recorded 2,524 positive detector samples and 18 YES among 216 alert CSV rows; absent control recorded zero positive samples and zero YES. Saved full-week GUI/Cmdenv result discrepancy remains unexplained; Qtenv reproduction and matched full-week Release run pending.
+
+## 2026-12-11T03:27:56-05:00
+- Model: GPT-6
+- Request: Align HarbourProtection's detector defaults with AntiSubmarine using a minimal change.
+- Completed: Changed `BatteryAcousticNode.detectionThresholdPower` default from 65 nW to 10 nW, matching AntiSubmarine and the shared detector. Harbour's one-week INI already explicitly sets 10 nW, so that configuration's effective threshold is unchanged.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Release build command completed with no compilation work; `git diff --check` passed. No simulation was run; the requested GUI rerun is pending.
+
+## 2026-12-11T08:46:48-05:00
+- Model: unknown
+- Request: Change HarbourProtection's mean detection time to average positive-sample timestamps in each 30 s alert interval, following the user's clarification.
+- Completed: Added opt-in positive-sample aggregation to `src/common/acoustic/PassiveAcousticDetector.cc` and `.ned`, enabled it from `src/underwaterharbour/nodes/BatteryAcousticNode.ned`, and clarified the field definition in `src/common/packets/AcousticNodeAlert.msg`. Preserved the user's pre-existing threshold edit in `BatteryAcousticNode.ned`.
+- Verification / pending: Confirmed the local environment reports OMNeT++ 6.4.0 and INET 4.6.0; inspected the build plan, but did not build or run a simulation. Whether a 30 s alert should report positive when any sample was positive but the last sample was negative is awaiting clarification; validation and `git diff --check` remain pending.
+
+## 2026-12-12T01:47:55-05:00
+- Model: GPT-6
+- Request: Complete HarbourProtection positive-sample timestamp averaging after confirming that any positive sample makes the 30 s alert positive.
+- Completed: Finalized opt-in 30 s aggregation for HarbourProtection and updated `meanDetectionTimeMs` documentation. AntiSubmarine retains the default per-sample behavior. Preserved existing unrelated workspace changes.
+- Verification / pending: Debug build passed with OMNeT++ 6.4.0 / INET 4.6.0. `HarbourBatteryPerRamp`, run 0, 660 s, Cmdenv completed with random packet error rate overridden to 0 for delivery validation. Terminal CSV recorded 99 alerts, including three positive: at 360 s, 30 positive samples summed to 10,365 s and mean 345.5 s (345,500 ms); at 390 s mean 361 s; at 420 s mean 406 s. `git diff --check` passed. Qtenv, AntiSubmarine runtime comparison, and full-week validation remain pending.
+
+## 2026-12-12T02:25:34-05:00
+- Model: GPT-6
+- Request: Align HarbourProtection's detection logic with AntiSubmarine's latest-sample behavior.
+- Completed: Removed positive-sample aggregation from the shared detector, kept Harbour's `meanDetectionTimeMs` wire field as the current positive-check timestamp, and restored its original positive-check comment. The user's existing 10 nW threshold edit and unrelated workspace changes were preserved.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Debug build passed. `HarbourBatteryPerRamp`, run 0, 660 s, Cmdenv with random packet error rate overridden to 0 completed with 99 alerts, of which 2 were positive at 360 s and 420 s; their `meanDetectionTimeMs` values matched the sample timestamps exactly (360,000 and 420,000 ms). `git diff --check` passed. Qtenv and full-week validation remain pending.
+
+## 2026-12-12T13:33:15-05:00
+- Model: GPT-6
+- Request: Make HarbourProtection alert positive when any one-second detector sample in its 30-second reporting window is positive.
+- Completed: Added opt-in window aggregation to `src/common/acoustic/PassiveAcousticDetector.cc` and `.ned`, enabled it for HarbourProtection in `src/underwaterharbour/nodes/BatteryAcousticNode.ned`, and defined `meanDetectionTimeMs` as the mean timestamp of positive samples in the alert window in `src/common/packets/AcousticNodeAlert.msg`. AntiSubmarine retains per-sample behavior. Preserved pre-existing workspace changes.
+- Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Debug build passed. `HarbourFerryOneWeekBoatPresent`, run 0, 660 s, Cmdenv with packet error rate overridden to 0 completed; terminal CSV contained 13 positive alerts among 138 alerts and detector scalars totaled 662 positive one-second samples. `git diff --check` passed. Full-week and Qtenv verification remain pending.
+
+## 2026-12-12T14:14:57-05:00
+- Model: GPT-6
+- Request: Compare Harbour detections using the submarine route, with the route shared between scenarios, before considering a threshold change.
+- Completed: Added the submarine-depth BonnMotion trace under `simulations/common/`, updated AntiSubmarine to reference it, and added `HarbourSubmarineRouteOneWeekBoatPresent` as a separate Harbour comparison configuration. Existing ferry configuration and route remain available.
+- Verification / pending: Full 604800 s Cmdenv run 0 completed with OMNeT++ 6.4.0 / INET 4.6.0 and seed set 0 (12345/12346), packet error rate 0.5. Per-sample vectors were disabled for this run only; scalar counters and terminal CSV were retained. The route was resolved to the shared file. Harbour logged 121880 positive one-second samples and 847 terminal YES alerts. Existing same-interface ferry-depth Cmdenv data logged 122078 samples and 896 YES alerts. `git diff --check` passed. Qtenv rerun of the previous five-YES result and an AntiSubmarine rerun with the same executable remain pending.
+
+## 2026-12-12T14:45:01-05:00
+- Model: GPT-6
+- Request: Restore HarbourProtection to the ferry noise route.
+- Completed: Removed the Harbour-only submarine-route comparison configuration from `simulations/HarbourProtection/omnetpp.ini`; the existing one-week Harbour ferry configuration continues to inherit the ferry route from `simulations/omnetpp.ini`.
+- Verification / pending: Confirmed the Harbour INI no longer overrides the route for the one-week ferry config. No simulation rerun requested.
+
+## 2026-12-12T16:15:52-05:00
+- Model: GPT-6
+- Request: Diagnose low report delivery in AntiSubmarine and HarbourProtection with a short run.
+- Completed: Added opt-in per-report trace events and 10-minute diagnostic configurations in `src/antisubmarine/acoustic/AntiSubmarineApp.cc`, `src/antisubmarine/acoustic/AntiSubmarineApp.ned`, `src/underwaterharbour/acoustic/AcousticModules.cc`, `src/underwaterharbour/acoustic/BatteryAcousticApp.ned`, `src/underwaterharbour/acoustic/AcousticGatewayApp.ned`, `simulations/AntiSubmarine/omnetpp.ini`, and `simulations/HarbourProtection/omnetpp.ini`. Ran each diagnostic with Cmdenv, run 0; logs and result files are in `/tmp/antisubmarine-packet-trace-10m*` and `/tmp/harbour-packet-trace-10m*`.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. Both 600 s simulations ended at their configured time limit without errors. Traces captured generation, transmission, PHY/configured-PER drops, relay acceptance, and terminal acceptance. `git diff --check` passed. These are single-seed diagnostic runs, not full-week validation; Qtenv was not exercised.
+
+## 2026-12-12T17:12:22-05:00
+- Model: GPT-6
+- Request: Make HarbourProtection distinguish the configured boat/ferry signature from background noise.
+- Completed: Updated `src/common/acoustic/PassiveAcousticDetector.cc` and `.ned` to optionally match packetless signal power to the receiving radio's frequency band; enabled this option in `simulations/HarbourProtection/omnetpp.ini`. The existing threshold and minimum signal duration remain in use.
+- Verification / pending: Built with OMNeT++ 6.4.0 and INET 4.6.0. Ran one 600 s Cmdenv run 0 with the ferry and one with the ferry disabled. Ferry-present produced 572 positive detector samples and 9 positive terminal alerts; ferry-absent produced zero positive samples and zero positive alerts. `git diff --check` passed. Single run per condition; Qtenv and multi-seed validation remain pending.
+
+## 2026-12-12T17:25:48-05:00
+- Model: GPT-6
+- Request: Review the current work for unnecessary changes and simplify where possible.
+- Completed: Simplified the passive detector's active-reception accounting to store one effective power value; corrected Harbour's saved Qtenv config selection to the existing ferry-present config. Kept the opt-in packet tracing because the retained 10-minute configs use it; preserved unrelated existing workspace edits.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 / INET 4.6.0. Repeated 600 s Cmdenv run 0 checks: ferry-present had 572 positive samples and 9 positive alerts; ferry-absent had zero positive samples and alerts. `git diff --check` passed. Qtenv was not run.
+
+## 2026-12-12T17:29:06-05:00
+- Model: GPT-6
+- Request: Remove redundant settings from the current work.
+- Completed: Restored the BatteryAcousticNode NED fallback threshold to 65 nW; Harbour's experiment continues to set its intended 10 nW threshold explicitly in `simulations/HarbourProtection/omnetpp.ini`.
+- Verification / pending: Cmdenv run 0 completed for 600 s with the ferry present. Its SCA records 10 nW on each battery detector, with the expected 572 positive samples and 9 positive terminal alerts. `git diff --check` passed. No Qtenv run.
+
+## 2026-12-12T22:50:34-05:00
+- Model: GPT-6
+- Request: Restore the Harbour run's raw-power detector behavior while retaining aggregation, then verify the full week.
+- Completed: Set `*.battery[*].detector.matchPacketlessSignalsToRadioBand = false` in `simulations/HarbourProtection/omnetpp.ini`; ran the seven-day Cmdenv run 0 with the current Release executable. Results and log are in `/tmp/harbour-one-week-bandmatch-off` and `/tmp/harbour-one-week-bandmatch-off.log`.
+- Verification / pending: Run exited successfully; SCA records a 7d limit, seedset 0 (12345/12346), aggregation enabled, band matching disabled, and 604800 noise samples per detector. The terminal CSV has 1170 YES alerts versus 896 in the previous `/tmp/harbour-one-week-present` run. No build or Qtenv run; this was a config-only change.
+
+## 2026-12-13T01:15:56-05:00
+- Model: GPT-6
+- Request: Diagnose why identical Harbour runs produce weaker acoustic power and no detections in Qtenv.
+- Completed: Set `mobility.updateFromDisplayString = false` for Harbour battery nodes and acoustic routers so Qtenv display projection cannot overwrite their physical mobility coordinates; appended this entry.
+- Verification / pending: Confirmed INET 4.6.0 `StationaryMobility::refreshDisplay()` updates physical mobility from display coordinates by default. NED/Cmdenv validation and a fresh Qtenv comparison are pending.
+
+## 2026-12-13T01:18:37-05:00
+- Model: GPT-6
+- Request: Follow up on the Qtenv/Cmdenv mismatch using the display-string mobility hypothesis.
+- Completed: Verified from installed INET 4.6.0 source and the before-fix SCA that both Harbour battery and router mobility models had `updateFromDisplayString=true`; disabled that reverse display-to-physics update in their NED definitions. Source reference: INET v4.6.0 `StationaryMobility.ned` and `.cc`, https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/mobility/static/StationaryMobility.ned and https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/mobility/static/StationaryMobility.cc (accessed 2026-12-13; `updateFromDisplayString` parameter and `StationaryMobility::refreshDisplay()`); official INET 4.6.0 mobility showcase https://inet.omnetpp.org/docs/showcases/mobility/basic/doc/ (accessed 2026-12-13; StationaryMobility).
+- Verification / pending: INET/OMNeT++ NED load succeeded in a 600 s Cmdenv run with OMNeT++ 6.4.0 / INET 4.6.0, run 0, seedset 0 (12345/12346); it retained the expected 301/181/60/0/0/0/30 detector counts and 12 positive terminal messages. SCA confirms the changed mobility parameter is false. Qtenv rerun is pending because GUI validation is unavailable here.
+
+## 2026-12-13T01:28:05-05:00
+- Model: GPT-6
+- Request: Apply the Qtenv display-to-physics mobility fix across all simulation families, including AntiSubmarine and Arctic Surveillance.
+- Completed: Disabled `updateFromDisplayString` for fixed-position StationaryMobility nodes in AntiSubmarine, Arctic Surveillance, Harbour Protection, and shared ScheduledFerryNoiseSource definitions. Preserved the existing Harbour battery/router fix and left genuinely moving CircularBounceMobility nodes unchanged. Source reference: INET v4.6.0 `StationaryMobility.ned` and `.cc`, https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/mobility/static/StationaryMobility.ned and https://github.com/inet-framework/inet/blob/v4.6.0/src/inet/mobility/static/StationaryMobility.cc (accessed 2026-12-13; `updateFromDisplayString` and `refreshDisplay()`).
+- Verification / pending: `git diff --check` passed. OMNeT++ 6.4.0 / INET 4.6.0 Cmdenv runs for AntiSubmarineBoatPresent and ArcticSurveillanceBoatPresent completed to 600s (run 0; configuration seedsets recorded in SCA); SCA confirms false on fixed-position battery, receiver, terminal, and noise-source mobility instances. Arctic still reports zero positive detections in this 600s run; this change only prevents GUI display coordinates from changing physical positions and does not validate scenario detection metrics. Harbour Qtenv rerun confirmed the earlier 301/181/60/0/0/0/30 counts and 12 positive terminal messages. Qtenv validation for AntiSubmarine and Arctic remains pending. NED-only changes; no C++ rebuild required.

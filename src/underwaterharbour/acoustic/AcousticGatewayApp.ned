@@ -9,6 +9,7 @@ simple AcousticGatewayApp extends SimpleModule like IApp
         @class(AcousticGatewayApp);
         string destination;
         int destPort;
+        bool packetTrace = default(false);
         double receiverPerStart = default(-1);
         double receiverPerEnd = default(-1);
         double receiverPerStartTime @unit(s) = default(-1s);

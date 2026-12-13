@@ -78,6 +78,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     std::string terminalDestination;
     int terminalPort = -1;
     double alohaMaxBackoff = 5;
+    bool packetTrace = false;
     simtime_t detectorAlertInterval = SIMTIME_ZERO;
     simtime_t detectorSampleInterval = SIMTIME_ZERO;
     simtime_t nextDetectorAlertDeadline = SIMTIME_ZERO;
@@ -99,6 +100,20 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     simsignal_t phyErrorDropSignal;
     long receiverReceived = 0;
     long receiverForwarded = 0;
+
+    /** Writes one opt-in report event with its current acoustic route history. */
+    void tracePacket(const AntiSubmarineFrame *frame, const char *event, const char *reason = "") const
+    {
+        if (!packetTrace)
+            return;
+        EV_INFO << "PACKET_TRACE scenario=AntiSubmarine time=" << simTime()
+                << " event=" << event << " reason=" << reason
+                << " source=" << displayNodeLabel(frame->sourceId)
+                << " sequence=" << frame->sequence
+                << " node=" << (role == "receiver" ? "receiver" : displayNodeLabel(nodeId))
+                << " previous=" << displayNodePath(frame->senderPath)
+                << " hops={" << frame->hopHistory << "}\n";
+    }
 
     /** Returns the top-level AntiSubmarine network module. */
     cModule *getNetwork() const
@@ -153,6 +168,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
                 std::to_string(frame->sequence) + ": " + displayNodePath(frame->senderPath) + "->" + frame->nextHopPath;
         frame->setName(packetName.c_str());
         frame->addTagIfAbsent<inet::PacketProtocolTag>()->setProtocol(&inet::Protocol::unknown);
+        tracePacket(frame, "TX");
 
         cModule *radio = getParentModule()->getSubmodule("radio");
         cModule *transmitter = radio == nullptr ? nullptr : radio->getSubmodule("transmitter");
@@ -250,6 +266,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         completedReports.insert(key);
         pendingOriginReports[key] = frame;
         emit(generatedSignal, 1L);
+        tracePacket(frame, "GENERATED");
         // Periodic origins also contend without carrier sensing, as in unslotted ALOHA.
         scheduleAt(simTime() + uniform(0, alohaMaxBackoff), frame);
     }
@@ -306,6 +323,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
     bool frameHasNoErrors(AntiSubmarineFrame *frame)
     {
         if (frame->hasBitError()) {
+            tracePacket(frame, "DROP", "PHY_ERROR");
             emit(phyErrorDropSignal, 1L);
             delete frame;
             return false;
@@ -313,6 +331,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
 
         const double receiverPer = receiverPerRamp.at(simTime());
         if (receiverPer >= 1 || (receiverPer > 0 && uniform(0, 1) < receiverPer)) {
+            tracePacket(frame, "DROP", "CONFIGURED_PER");
             emit(receiverPerDropSignal, 1L);
             delete frame;
             return false;
@@ -329,12 +348,14 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         const std::string key = acousticcommon::packets::reportIdentity(frame->sourceId, frame->sequence);
         if (role == "receiver") {
             if (!receiverReceivedReports.insert(key).second) {
+                tracePacket(frame, "DROP", "DUPLICATE_AT_RECEIVER");
                 delete frame;
                 return;
             }
 
             ++receiverReceived;
             emit(receiverReceivedSignal, 1L);
+            tracePacket(frame, "ACCEPT_AT_RECEIVER");
             acoustichops::appendOpenHop(frame->hopHistory, getParentModule()->getName(), simTime());
             forwardToTerminal(frame);
             delete frame;
@@ -342,18 +363,21 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         }
 
         if (completedReports.count(key)) {
+            tracePacket(frame, "DROP", "ALREADY_SENT_ORIGINATED_REPORT");
             delete frame;
             return;
         }
 
         const auto pending = pendingForwardReports.find(key);
         if (pending != pendingForwardReports.end()) {
+            tracePacket(frame, "DROP", "DUPLICATE_PENDING_FORWARD");
             delete frame;
             return;
         }
 
         // Each node forwards a report at most once and does not inspect other nodes' positions.
         acoustichops::appendOpenHop(frame->hopHistory, displayNodeLabel(nodeId), simTime());
+        tracePacket(frame, "ACCEPT_FOR_RELAY");
         scheduleForward(frame);
     }
 
@@ -404,6 +428,7 @@ class AntiSubmarineApp : public cSimpleModule, public inet::UdpSocket::ICallback
         receiverPerRamp.configure(this, packetErrorRate);
         if (receiverPerRamp.isEnabled()) EV_INFO << receiverPerRamp.sampleSummary(this) << '\n';
         alohaMaxBackoff = par("alohaMaxBackoff").doubleValue();
+        packetTrace = par("packetTrace").boolValue();
         if (alohaMaxBackoff <= 0 || !std::isfinite(alohaMaxBackoff))
             throw cRuntimeError("alohaMaxBackoff must be finite and positive");
 

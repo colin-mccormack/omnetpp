@@ -7,6 +7,7 @@ simple BatteryAcousticApp
         double bitrate @unit(bps) = default(5kbps);
         double slotDuration @unit(s) = default(125ms);
         int tdmaSlotCount = default(7);
+        bool packetTrace = default(false);
         double batteryLifetime @unit(s) = default(30d);
         double statusReportInterval @unit(s) = default(1200s);
         double receiverPerStart = default(-1);

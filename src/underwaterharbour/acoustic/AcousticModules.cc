@@ -141,12 +141,24 @@ class BatteryAcousticApp : public cSimpleModule
     double packetErrorRate = 0;
     acousticcommon::acoustic::ReceiverPerRamp receiverPerRamp;
     long generated = 0, forwarded = 0, transmitted = 0;
+    bool packetTrace = false;
     std::deque<AcousticFrame *> transmitQueue;
     cMessage *statusTimer = nullptr, *slotTimer = nullptr, *expiryTimer = nullptr;
     simsignal_t statusGeneratedSignal, alertGeneratedSignal;
     simsignal_t statusForwardedSignal, alertForwardedSignal, transmittedSignal;
     simsignal_t receiverPerDroppedSignal, phyErrorDroppedSignal, interferenceDetectedSignal;
     simsignal_t receivedPowerSignal, minimumSnirSignal;
+
+    /** Writes one opt-in report event with its current acoustic route history. */
+    void tracePacket(const AcousticFrame *frame, const char *event, const char *reason = "") const {
+        if (!packetTrace)
+            return;
+        EV_INFO << "PACKET_TRACE scenario=HarbourProtection time=" << simTime()
+                << " event=" << event << " reason=" << reason
+                << " source=" << frame->source << " sequence=" << frame->sequence
+                << " node=" << id << " previous=" << frame->sender
+                << " next=" << frame->nextHop << " hops={" << frame->hopHistory << "}\n";
+    }
 
     /** Creates a frame with this battery's current route identity. */
     AcousticFrame *createFrame() {
@@ -174,6 +186,7 @@ class BatteryAcousticApp : public cSimpleModule
         payload->addTag<inet::CreationTimeTag>()->setCreationTime(simTime());
         frame->insertAtBack(payload);
         emit(statusGeneratedSignal, 1L);
+        tracePacket(frame, "GENERATED", "STATUS");
         updateFrameName(frame);
         queueFrame(frame);
         ++generated;
@@ -202,6 +215,7 @@ class BatteryAcousticApp : public cSimpleModule
         frame->insertAtBack(payload);
 
         emit(alertGeneratedSignal, 1L);
+        tracePacket(frame, "GENERATED", "ALERT");
         updateFrameName(frame);
         queueFrame(frame);
         ++generated;
@@ -223,6 +237,7 @@ class BatteryAcousticApp : public cSimpleModule
         frame->addTagIfAbsent<inet::PacketProtocolTag>()->setProtocol(&inet::Protocol::unknown);
         acoustichops::closeOpenHop(frame->hopHistory, simTime());
         updateFrameName(frame);
+        tracePacket(frame, "TX");
         send(frame, "out");
         ++transmitted;
         emit(transmittedSignal, 1L);
@@ -232,6 +247,7 @@ class BatteryAcousticApp : public cSimpleModule
     void receiveBroadcast(AcousticFrame *frame) {
         recordReceptionQuality(this, frame, receivedPowerSignal, minimumSnirSignal);
         if (frame->hasBitError()) {
+            tracePacket(frame, "DROP", "PHY_ERROR");
             emit(phyErrorDroppedSignal, 1L);
             emit(interferenceDetectedSignal, 1L);
             delete frame;
@@ -239,16 +255,19 @@ class BatteryAcousticApp : public cSimpleModule
         }
         const double currentPacketErrorRate = receiverPerRamp.at(simTime());
         if (currentPacketErrorRate >= 1 || (currentPacketErrorRate > 0 && uniform(0, 1) < currentPacketErrorRate)) {
+            tracePacket(frame, "DROP", "CONFIGURED_PER");
             emit(receiverPerDroppedSignal, 1L);
             delete frame;
             return;
         }
         if (!alive || frame->nextHop != id) {
+            tracePacket(frame, "DROP", !alive ? "NODE_INACTIVE" : "NOT_ADDRESSED_TO_THIS_NODE");
             delete frame;
             return;
         }
         const AcousticMessageType type = getAcousticMessageType(frame);
         acoustichops::appendOpenHop(frame->hopHistory, id, simTime());
+        tracePacket(frame, "ACCEPT_FOR_RELAY");
         frame->sender = id;
         frame->nextHop = nextHop;
         updateFrameName(frame);
@@ -272,6 +291,7 @@ class BatteryAcousticApp : public cSimpleModule
         packetErrorRate = getUnderwaterPacketErrorRate(this);
         receiverPerRamp.configure(this, packetErrorRate);
         if (receiverPerRamp.isEnabled()) EV_INFO << receiverPerRamp.sampleSummary(this) << '\n';
+        packetTrace = par("packetTrace").boolValue();
         const bool bitrateIsInvalid = par("bitrate").doubleValue() <= 0;
         const bool slotDurationIsInvalid = par("slotDuration").doubleValue() <= 0;
         const bool slotCountIsTooSmall = par("tdmaSlotCount").intValue() <= getParentModule()->getIndex();
@@ -376,6 +396,18 @@ class AcousticGatewayApp : public cSimpleModule
     simsignal_t receiverPerDroppedSignal, phyErrorDroppedSignal, interferenceDetectedSignal;
     simsignal_t statusReceivedSignal, alertReceivedSignal, statusForwardedSignal, alertForwardedSignal;
     simsignal_t receivedPowerSignal, minimumSnirSignal;
+    bool packetTrace = false;
+
+    /** Writes one opt-in report event with its current acoustic route history. */
+    void tracePacket(const AcousticFrame *frame, const char *event, const char *reason = "") const {
+        if (!packetTrace)
+            return;
+        EV_INFO << "PACKET_TRACE scenario=HarbourProtection time=" << simTime()
+                << " event=" << event << " reason=" << reason
+                << " source=" << frame->source << " sequence=" << frame->sequence
+                << " node=" << getParentModule()->getName() << " previous=" << frame->sender
+                << " next=" << frame->nextHop << " hops={" << frame->hopHistory << "}\n";
+    }
 
   protected:
     /** Returns INET's staged-initialization count required by the UDP socket. */
@@ -388,6 +420,7 @@ class AcousticGatewayApp : public cSimpleModule
             packetErrorRate = getUnderwaterPacketErrorRate(this);
             receiverPerRamp.configure(this, packetErrorRate);
             if (receiverPerRamp.isEnabled()) EV_INFO << receiverPerRamp.sampleSummary(this) << '\n';
+            packetTrace = par("packetTrace").boolValue();
         }
         if (stage != inet::INITSTAGE_APPLICATION_LAYER)
             return;
@@ -413,6 +446,7 @@ class AcousticGatewayApp : public cSimpleModule
         AcousticFrame *frame = check_and_cast<AcousticFrame *>(message);
         recordReceptionQuality(this, frame, receivedPowerSignal, minimumSnirSignal);
         if (frame->hasBitError()) {
+            tracePacket(frame, "DROP", "PHY_ERROR");
             emit(phyErrorDroppedSignal, 1L);
             emit(interferenceDetectedSignal, 1L);
             delete frame;
@@ -420,11 +454,13 @@ class AcousticGatewayApp : public cSimpleModule
         }
         const double currentPacketErrorRate = receiverPerRamp.at(simTime());
         if (currentPacketErrorRate >= 1 || (currentPacketErrorRate > 0 && uniform(0, 1) < currentPacketErrorRate)) {
+            tracePacket(frame, "DROP", "CONFIGURED_PER");
             emit(receiverPerDroppedSignal, 1L);
             delete frame;
             return;
         }
         if (frame->nextHop != getParentModule()->getName()) {
+            tracePacket(frame, "DROP", "NOT_ADDRESSED_TO_THIS_GATEWAY");
             delete frame;
             return;
         }
@@ -454,6 +490,7 @@ class AcousticGatewayApp : public cSimpleModule
             throw cRuntimeError("gateway received an unsupported acoustic payload");
         socket.sendTo(packet, inet::L3AddressResolver().resolve(par("destination")), par("destPort"));
         ++forwarded;
+        tracePacket(frame, "ACCEPT_AND_FORWARD_TO_UDP");
         emit(isStatus ? statusForwardedSignal : alertForwardedSignal, 1L);
         delete frame;
     }
