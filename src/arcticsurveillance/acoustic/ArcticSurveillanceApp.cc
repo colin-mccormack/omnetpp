@@ -284,9 +284,7 @@ class ArcticSurveillanceApp : public cSimpleModule, public inet::UdpSocket::ICal
             latestDisturbancePowerDbm = detection->receivedPowerDbm;
             latestSignalPresentSeconds = detection->signalPresentSeconds;
             sensorSampleAvailable = true;
-            if (simTime() < stopTime)
-                generateReport("ArcticSensor");
-            EV_INFO << "ARCTIC_SENSOR_REPORT node=" << nodeId
+            EV_INFO << "ARCTIC_SENSOR_SAMPLE node=" << nodeId
                 << " disturbancePowerDbm=" << latestDisturbancePowerDbm
                 << " signalPresentSeconds=" << latestSignalPresentSeconds
                 << " time=" << detection->detectionTime << "\n";

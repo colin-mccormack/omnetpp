@@ -1851,3 +1851,21 @@ completed work, and verification or remaining validation.
 - Request: Make HarbourSurveillance detection output consistent with the YES/NO/UNKNOWN CSV convention.
 - Completed: Removed the redundant camelCase `boatDetected=...` text from HarbourProtection payload_content so detection is reported in the dedicated `boat_detected` column; normalized both existing Harbour GUI and Cmdenv CSVs and mapped blank detector values to UNKNOWN.
 - Verification / pending: OMNeT++ 6.4.0 / INET 4.6.0 Release build succeeded. All six HarbourProtection, ArcticSurveillance, and AntiSubmarine CSVs have `boat_detected` and `received_power_dbm`; Arctic and AntiSubmarine contain only YES/NO/UNKNOWN values. Harbour Cmdenv was stopped before its 604800 s limit (last row at 604772.637 s), so that dataset is partial; its blank detection fields are UNKNOWN. Qtenv was not exercised.
+
+## 2026-12-13T21:06:04-05:00
+- Model: GPT-6
+- Request: Recreate per-node results tables for HarbourProtection, AntiSubmarine, and ArcticSurveillance with pooled receiver rows and traceable field sources.
+- Completed: Added `docs/per_node_results_tables.tex` with three matching LaTeX tables and source/calculation notes; added `scripts/summarize_per_node_results.py` to reproduce summaries from existing CSV and SCA files.
+- Verification / pending: Ran the summarizer against all three scenario result sets and confirmed the GUI copies are byte-identical to the selected results. Derived fields use CSV rows and the specified delay formula; receiver counters use receiver-side SCA fields, with Harbour gateway counters summed. No LaTeX compile was run.
+
+## 2026-12-13T22:28:11-05:00
+- Model: GPT-6
+- Request: Update the results summarizer to emit the three copyable tables with mean packet delay in seconds and without received power.
+- Completed: Updated `scripts/summarize_per_node_results.py` to print the requested LaTeX tables by default and retain JSON output with `--format json`; updated `docs/per_node_results_tables.tex` to document both output modes.
+- Verification / pending: Ran the script in both output modes against the existing CSV and SCA files; LaTeX output matches the requested columns, row values, labels, and six-decimal mean delays. No simulation or LaTeX compilation was needed or run.
+
+## 2026-12-13T23:17:36-05:00
+- Model: GPT-6
+- Request: Stop ArcticSurveillance detector checks from generating extra acoustic reports; retain only the configured 1 h, 2 h, and 3 h report timers.
+- Completed: In `src/arcticsurveillance/acoustic/ArcticSurveillanceApp.cc`, removed report generation from detector-check handling while preserving sensor-sample updates; renamed the related log event to `ARCTIC_SENSOR_SAMPLE`.
+- Verification / pending: Debug build succeeded with OMNeT++ 6.4.0 and INET 4.6.0 using `opp_env run inet-4.6.0 -c "make -C src MODE=debug -j2"`. A 90 s Cmdenv run of `ArcticSurveillanceBoatPresent`, run 0, confirmed each source generated only its initial timer report (1 each) while detector checks continued at 30, 60, and 90 s; receiver got 2 packets. Command used `opp_env run inet-4.6.0 -c 'cd simulations && ../out/clang-debug/src/omnetpp_dbg -u Cmdenv -n .:../src:../../inet-4.6.0/src -f ArcticSurveillance/omnetpp.ini -c ArcticSurveillanceBoatPresent -r 0 --sim-time-limit=90s --result-dir=/tmp/arctic-no-check-reports'`. `git diff --check` passed. Qtenv was not exercised; full-week run remains pending.
