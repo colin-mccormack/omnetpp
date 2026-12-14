@@ -102,7 +102,8 @@ class ArcticSurveillanceTerminalSink : public inet::UdpSink
         output << ',';
         if (reading.available)
             output << reading.signalPresentSeconds;
-        output << ',' << (detected ? "true" : "false") << ",0x" << std::hex << janus->getData()
+        output << ',' << (reading.available ? (detected ? "YES" : "NO") : "UNKNOWN")
+               << ",0x" << std::hex << janus->getData()
                << std::dec << ',' << acousticcommon::format::csvEscape(history) << '\n';
         output.flush();
         if (!output)

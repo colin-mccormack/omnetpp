@@ -72,6 +72,7 @@ LoggedPayload makeStatusPayload(const AcousticNodeStatus& status)
 {
     LoggedPayload payload;
     payload.type = "Status";
+    payload.boatDetected = "UNKNOWN";
     payload.nodeId = status.getNodeId();
     if (payload.nodeId.size() != 1)
         throw cRuntimeError("status nodeId must be exactly one ASCII byte");
@@ -106,7 +107,6 @@ LoggedPayload makeAlertPayload(const AcousticNodeAlert& alert)
     payload.content = "nodeId=" + payload.nodeId + " sentAtMs=" + payload.sentAtMs
             + " xMeters=" + payload.xMeters + " yMeters=" + payload.yMeters
             + " batteryTtlSec=" + payload.batteryTtlSeconds
-            + " boatDetected=" + payload.boatDetected
             + " meanDetectionTimeMs=" + payload.meanDetectionTimeMs
             + " acousticNoisePowerDeciDbm=" + std::to_string(alert.getReceivedPowerDeciDbm());
 

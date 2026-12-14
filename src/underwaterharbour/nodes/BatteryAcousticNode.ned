@@ -56,7 +56,7 @@ module BatteryAcousticNode
         detector: PassiveAcousticDetector {
             parameters:
                 nodeId = parent.nodeId;
-                aggregatePositiveSamples = true;
+                aggregatePositiveSamples = false;
                 sampleInterval = parent.noiseSampleInterval;
                 alertInterval = parent.alertInterval;
                 detectionThresholdPower = parent.detectionThresholdPower;

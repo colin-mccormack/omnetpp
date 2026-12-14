@@ -1,8 +1,8 @@
 version 3
-run ArcticSurveillanceBoatPresent-0-20261210-00:22:41-111995
+run ArcticSurveillanceBoatPresent-0-20261213-16:53:43-558886
 attr configname ArcticSurveillanceBoatPresent
-attr datetime 20261210-00:22:41
-attr datetimef 20261210-002241
+attr datetime 20261213-16:53:43
+attr datetimef 20261213-165343
 attr experiment ArcticSurveillanceBoatPresent
 attr inifile omnetpp.ini
 attr iterationvars ""
@@ -10,7 +10,7 @@ attr iterationvarsd ""
 attr iterationvarsf ""
 attr measurement ""
 attr network omnetpp.simulations.ArcticSurveillance.ArcticSurveillanceNetwork
-attr processid 111995
+attr processid 558886
 attr repetition 0
 attr replication #0
 attr resultdir results
@@ -443,7 +443,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.obstruction.noiseSource500Hz.mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.obstruction.noiseSource500Hz.mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.obstruction.noiseSource500Hz.mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.obstruction.noiseSource500Hz.mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.obstruction.noiseSource500Hz.antenna typename "\"inet.physicallayer.wireless.common.antenna.IsotropicAntenna\""
 par ArcticSurveillanceNetwork.obstruction.noiseSource500Hz.antenna displayStringTextFormat "\"\""
 attr mutable ""
@@ -546,7 +546,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.obstruction.noiseSource3kHz.mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.obstruction.noiseSource3kHz.mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.obstruction.noiseSource3kHz.mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.obstruction.noiseSource3kHz.mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.obstruction.noiseSource3kHz.antenna typename "\"inet.physicallayer.wireless.common.antenna.IsotropicAntenna\""
 par ArcticSurveillanceNetwork.obstruction.noiseSource3kHz.antenna displayStringTextFormat "\"\""
 attr mutable ""
@@ -649,7 +649,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.obstruction.noiseSource10kHz.mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.obstruction.noiseSource10kHz.mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.obstruction.noiseSource10kHz.mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.obstruction.noiseSource10kHz.mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.obstruction.noiseSource10kHz.antenna typename "\"inet.physicallayer.wireless.common.antenna.IsotropicAntenna\""
 par ArcticSurveillanceNetwork.obstruction.noiseSource10kHz.antenna displayStringTextFormat "\"\""
 attr mutable ""
@@ -752,7 +752,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.obstruction.noiseSource25kHz.mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.obstruction.noiseSource25kHz.mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.obstruction.noiseSource25kHz.mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.obstruction.noiseSource25kHz.mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.obstruction.noiseSource25kHz.antenna typename "\"inet.physicallayer.wireless.common.antenna.IsotropicAntenna\""
 par ArcticSurveillanceNetwork.obstruction.noiseSource25kHz.antenna displayStringTextFormat "\"\""
 attr mutable ""
@@ -926,7 +926,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.battery[0].mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.battery[0].mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.battery[0].mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.battery[0].mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.battery[0].radio.antenna typename "\"inet.physicallayer.wireless.common.antenna.IsotropicAntenna\""
 par ArcticSurveillanceNetwork.battery[0].radio.antenna displayStringTextFormat "\"\""
 attr mutable ""
@@ -1165,10 +1165,12 @@ par ArcticSurveillanceNetwork.battery[0].detector sampleInterval 1s
 attr unit s
 par ArcticSurveillanceNetwork.battery[0].detector alertInterval 30s
 attr unit s
+par ArcticSurveillanceNetwork.battery[0].detector aggregatePositiveSamples false
 par ArcticSurveillanceNetwork.battery[0].detector detectionThresholdPower 1e-08W
 attr unit W
 par ArcticSurveillanceNetwork.battery[0].detector minimumSignalPresentTime 0.5s
 attr unit s
+par ArcticSurveillanceNetwork.battery[0].detector matchPacketlessSignalsToRadioBand false
 scalar ArcticSurveillanceNetwork.battery[0].detector acousticDetections:count 0
 attr recordingmode count
 attr source acousticDetections
@@ -1240,7 +1242,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.battery[1].mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.battery[1].mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.battery[1].mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.battery[1].mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.battery[1].radio.antenna typename "\"inet.physicallayer.wireless.common.antenna.IsotropicAntenna\""
 par ArcticSurveillanceNetwork.battery[1].radio.antenna displayStringTextFormat "\"\""
 attr mutable ""
@@ -1479,10 +1481,12 @@ par ArcticSurveillanceNetwork.battery[1].detector sampleInterval 1s
 attr unit s
 par ArcticSurveillanceNetwork.battery[1].detector alertInterval 30s
 attr unit s
+par ArcticSurveillanceNetwork.battery[1].detector aggregatePositiveSamples false
 par ArcticSurveillanceNetwork.battery[1].detector detectionThresholdPower 1e-08W
 attr unit W
 par ArcticSurveillanceNetwork.battery[1].detector minimumSignalPresentTime 0.5s
 attr unit s
+par ArcticSurveillanceNetwork.battery[1].detector matchPacketlessSignalsToRadioBand false
 scalar ArcticSurveillanceNetwork.battery[1].detector acousticDetections:count 0
 attr recordingmode count
 attr source acousticDetections
@@ -1554,7 +1558,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.battery[2].mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.battery[2].mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.battery[2].mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.battery[2].mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.battery[2].radio.antenna typename "\"inet.physicallayer.wireless.common.antenna.IsotropicAntenna\""
 par ArcticSurveillanceNetwork.battery[2].radio.antenna displayStringTextFormat "\"\""
 attr mutable ""
@@ -1793,10 +1797,12 @@ par ArcticSurveillanceNetwork.battery[2].detector sampleInterval 1s
 attr unit s
 par ArcticSurveillanceNetwork.battery[2].detector alertInterval 30s
 attr unit s
+par ArcticSurveillanceNetwork.battery[2].detector aggregatePositiveSamples false
 par ArcticSurveillanceNetwork.battery[2].detector detectionThresholdPower 1e-08W
 attr unit W
 par ArcticSurveillanceNetwork.battery[2].detector minimumSignalPresentTime 0.5s
 attr unit s
+par ArcticSurveillanceNetwork.battery[2].detector matchPacketlessSignalsToRadioBand false
 scalar ArcticSurveillanceNetwork.battery[2].detector acousticDetections:count 0
 attr recordingmode count
 attr source acousticDetections
@@ -1870,7 +1876,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.receiver.mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.receiver.mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.receiver.mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.receiver.mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.receiver.interfaceTable typename "\"inet.networklayer.common.InterfaceTable\""
 par ArcticSurveillanceNetwork.receiver.interfaceTable displayStringTextFormat "\"\""
 attr mutable ""
@@ -4297,7 +4303,7 @@ attr unit deg
 par ArcticSurveillanceNetwork.terminalHost.mobility initialBank 0deg
 attr unit deg
 par ArcticSurveillanceNetwork.terminalHost.mobility initFromDisplayString false
-par ArcticSurveillanceNetwork.terminalHost.mobility updateFromDisplayString true
+par ArcticSurveillanceNetwork.terminalHost.mobility updateFromDisplayString false
 par ArcticSurveillanceNetwork.terminalHost.interfaceTable typename "\"inet.networklayer.common.InterfaceTable\""
 par ArcticSurveillanceNetwork.terminalHost.interfaceTable displayStringTextFormat "\"\""
 attr mutable ""

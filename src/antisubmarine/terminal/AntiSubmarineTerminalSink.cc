@@ -63,8 +63,8 @@ class AntiSubmarineTerminalSink : public inet::UdpSink
         if (!output)
             throw cRuntimeError("cannot create terminal message CSV '%s'", terminalLogFile.c_str());
         output << "sim_time_s,terminal,message_type,packet_name,sender,source_node_id,sequence,payload_bytes,"
-                  "payload_node_id,sent_at_ns,sent_at_s,sent_at_ms,x_m,y_m,battery_ttl_s,detection_count,"
-                  "mean_detection_time_ms,received_level_db,payload_hex,hop_history,signal_present_ms,detector_sample_available\n";
+                  "payload_node_id,sent_at_ns,sent_at_s,sent_at_ms,x_m,y_m,battery_ttl_s,boat_detected,"
+                  "mean_detection_time_ms,received_power_dbm,payload_hex,hop_history,signal_present_ms,detector_sample_available\n";
     }
 
     /** Logs one valid receiver handoff and records its collection delay. */
@@ -122,7 +122,7 @@ class AntiSubmarineTerminalSink : public inet::UdpSink
                << csvEscape(displaySender) << ',' << csvEscape(displaySourceId) << ','
                << sequence << ',' << payloadBytes << ',' << csvEscape(displaySourceId) << ','
                << sentAtNanoseconds << ',' << sentAtSeconds << ',' << sentAt.dbl() * 1000 << ",,,,"
-               << (detectorSampleAvailable ? (detected ? 1 : 0) : -1) << ",,";
+               << (detectorSampleAvailable ? (detected ? "YES" : "NO") : "UNKNOWN") << ",,";
         if (detectorSampleAvailable)
             output << receivedPowerDbm;
         output << ',' << bytesToHex(bytes) << ',' << csvEscape(status->getHopHistory()) << ',';
